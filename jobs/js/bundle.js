@@ -7,7 +7,6 @@ const yen=n=>n.toLocaleString('ja-JP')+'円';
 // PC処理完了を表示する時間（ミリ秒）
 const PC_FEEDBACK_MS=420;
 
-;
 // Rare work is extra, never part of the quota or accuracy. Edit these pools freely.
 const NOTES={sales:'伝票金額をテンキーで入力 → 登録。Cで全消去、⌫で1桁戻る。',mail:'通常連絡 → 保管 ／ 確認・返信依頼 → 要対応 ／ 広告 → 削除',compare:'原本と登録データを比較。登録側の異なる数字をすべて選択 → 照合完了。',product:'商品分類と担当部署をそれぞれ選択 → 登録。',stamp:'1万円以下・本人署名あり → ハンコを押印欄へ。それ以外 → 書類を差し戻しへ。',receipt:'領収書を交通費・消耗品費・食費の該当ファイルへドラッグ。',invoice:'数量・単価を比較。一致 → 確認済み、不一致 → 要修正へ書類一式をドラッグ。',folder:'資料を記載された部署のファイルへ1枚ずつドラッグ。'};
 const MAILS=[
@@ -29,9 +28,10 @@ const RARE_COUNTS=[25,45,25,5];
 let rarePlan={},rareSeen=new Set();
 function resetRare(){rareSeen=new Set();rarePlan={};let n=0,r=Math.random()*100;while(n<3&&r>=RARE_COUNTS[n])r-=RARE_COUNTS[n++];let pool=JOBS.map(j=>j[0]);if(new URLSearchParams(location.search).get('rare')==='1')n=8;for(let i=0;i<n;i++){let id=pool.splice(rand(0,pool.length-1),1)[0];rarePlan[id]={at:id==='folder'?pick([4,8]):rand(2,Math.max(2,state[id].count-1)),index:rand(0,RARE[id].length-1),effect:RARE_SPECIAL[id]&&Math.random()<.08?RARE_SPECIAL[id]:null};}}
 function rareQuestion(id,index){let a=RARE[id][index],q={rare:true};switch(id){case 'sales':return {...q,item:a[0],note:a[1],number:a[2],input:''};case 'mail':return {...q,subject:a[0],from:a[1],body:a[2],time:a[3]};case 'compare':return {...q,...JSON.parse(JSON.stringify(a)),bad:[],marked:[]};case 'product':return {...q,name:a[0],department:a[1],answers:[-1,-1]};case 'stamp':return {...q,title:a[0],name:a[1],price:a[2],signed:a[3],note:a[4]};case 'receipt':return {...q,item:a[0],price:a[1]};case 'invoice':return {...q,items:a.slice(0,2),quantity:a[2],other:a[3],price:a[4],notes:a.slice(5)};case 'folder':return {...q,cards:[{i:0,name:a[0],a:a[1],body:a[2]}]};}}
-function nextQuestion(id){const p=rarePlan[id];if(p&&!rareSeen.has(id)&&state[id].done>=p.at){rareSeen.add(id);const q=rareQuestion(id,p.index);if(p.effect){q.effect=p.effect;if(p.effect==='auto-digit'){q.number='41800';q.input='';}if(p.effect==='repeat-mail'){Object.assign(q,{subject:'まだそこにいますか',from:'',body:'',time:'--:--'});}if(p.effect==='quantity-change'){q.item='社員（1名）';q.price=0;}}return q;}return generate(id);}
+function nextQuestion(id){const p=rarePlan[id];if(p&&!rareSeen.has(id)&&state[id].done>=p.at){rareSeen.add(id);const q=rareQuestion(id,chooseRareIndex(id,p.index));if(p.effect){q.effect=p.effect;if(p.effect==='auto-digit'){q.number='41800';q.input='';}if(p.effect==='repeat-mail'){Object.assign(q,{subject:'まだそこにいますか',from:'',body:'',time:'--:--'});}if(p.effect==='quantity-change'){q.item='社員（1名）';q.price=0;}}return q;}return generate(id);}
 
-;
+function chooseRareIndex(id,fallback){const t=parent.jobNightFraction?.();if(!Number.isFinite(t))return fallback;const weights=RARE[id].map(a=>{const severe=/あなた|死亡|みつけた|存在しません|06:0|████|心拍|眼球/.test(JSON.stringify(a));return severe?.25+2*t:1.5-t;});let r=Math.random()*weights.reduce((a,b)=>a+b,0);return weights.findIndex(w=>(r-=w)<0);}
+
 function generate(id){
  const departments=['営業部','総務部','人事部'];
  switch(id){
@@ -46,11 +46,9 @@ function generate(id){
  }
 }
 
-;
 let jobAudio;
 function playJobSound(kind){if(!$('sound').checked)return;try{jobAudio??=new (window.AudioContext||window.webkitAudioContext)();const c=jobAudio;c.resume().catch(()=>{});const n=Math.floor(c.sampleRate*(kind==='stamp'?.11:.14)),b=c.createBuffer(1,n,c.sampleRate),a=b.getChannelData(0);let prev=0;for(let i=0;i<n;i++){const w=Math.random()*2-1;prev=.75*prev+.25*w;a[i]=(kind==='stamp'?.65*prev+.35*Math.sin(i/c.sampleRate*2*Math.PI*95):w-prev)*Math.exp(-i/n*6);}const s=c.createBufferSource(),g=c.createGain(),f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=kind==='stamp'?650:1900+Math.random()*700;g.gain.value=kind==='stamp'?.17:.055;s.buffer=b;s.connect(f).connect(g).connect(c.destination);s.start();}catch(e){/* audio is optional */}}
 
-;
 // Pointer capture, preserved grab offset, filtered targets and cancellable animation.
 let cancelDrag=()=>{};
 function wireDrag(el,accept,allowed=null){
@@ -71,7 +69,6 @@ function wireDrag(el,accept,allowed=null){
  });
 }
 
-;
 function pcTask(id,q){let t=$('task');const btn=(label,fn)=>{let b=document.createElement('button');b.textContent=label;b.onclick=fn;return b};
  if(id==='sales'){t.innerHTML=`<div class="twocol"><div class="sheet"><small>伝票金額</small>${q.rare?`<div>${q.item}</div><small>${q.note}</small>`:""}<h1>${Number(q.number).toLocaleString()} 円</h1><div class="entry" id="entry">${q.input||'—'}</div><button id="register">登録</button></div><div class="keypad" id="keys"></div></div>`;for(let k of ['7','8','9','4','5','6','1','2','3','C','0','⌫'])$('keys').append(btn(k,()=>{q.input=k==='C'?'':k==='⌫'?q.input.slice(0,-1):(q.input+k).slice(0,6);if(q.effect==='auto-digit'&&q.input.length===4&&!q.auto){q.auto=true;q.input+='1';}$('entry').textContent=q.input||'—';}));$('register').onclick=()=>{if(q.input)finish(q.input===q.number)};}
  if(id==='mail'){t.innerHTML=`<div class="sheet"><small>受信メール</small><h2>${q.subject}</h2><div class="mail-meta">差出人：${q.from??""}　宛先：業務管理部　受信：${q.time??""}</div><div class="mail-body">${q.body??""}</div></div><div class="choices" id="choices"></div>`;['保管','要対応','削除'].forEach((v,i)=>$('choices').append(btn(v,()=>finish(i===q.a))));}
@@ -88,7 +85,6 @@ function pcTask(id,q){let t=$('task');const btn=(label,fn)=>{let b=document.crea
  }
 }
 
-;
 function paperTask(id,q){const t=$('task'),s=state[id];const zones=(labels,offset=0)=>`<div class="zones">${labels.map((v,i)=>`<div class="folder tray-${i}" data-drop="${i+offset}"><span class="stored" style="--stack:${Math.min(5,(s.bins?.[i+offset]||0))}"></span><span class="folder-label">${v}</span><small>${s.bins?.[i+offset]||0} 枚</small></div>`).join('')}</div>`;
  const commit=(v,ok,delay=100,keep=false)=>{s.bins??=[0,0,0];if(!q.rare)s.bins[Number(v)]++;finish(ok,delay,keep)};
  const stack=`<div class="paperstack"><div class="stack-sheets" style="--remaining:${Math.min(8,s.count-s.done)}"></div><small>未処理 ${s.count-s.done}</small></div>`;
@@ -98,7 +94,6 @@ function paperTask(id,q){const t=$('task'),s=state[id];const zones=(labels,offse
  if(id==='folder'){t.innerHTML=`<div class="papers" id="papers"></div>${zones(['営業部','総務部','人事部'])}`;q.cards.forEach(c=>{const el=document.createElement('div');el.className='sheet draggable filepaper';el.style.setProperty('--angle',[-6,3,-3,6][c.i]+'deg');el.innerHTML=`<small>社内資料 / ${c.i+101}</small><h3>${c.name}</h3><div class="department">${['営業部','総務部','人事部'][c.a]||''}</div>${c.body!==undefined?`<div class="rare-document">${c.body}</div>`:`<div class="printlines"></div>`}`;$('papers').append(el);wireDrag(el,v=>{q.cards=q.cards.filter(x=>x!==c);commit(v,Number(v)===c.a,90,q.cards.length>0);});});}
 }
 
-;
 // Embedded job controller. One persistent instance; parent owns game lifecycle.
 let state,active='sales',started=0,locked=false,epoch=0,mode=null;
 const ids=type=>JOBS.filter(j=>j[2]===type).map(j=>j[0]);
@@ -117,7 +112,8 @@ function finish(ok,delay=0,keep=false){if(locked||!mode||!parent.jobCanCommit(mo
  const task=$('task');task.classList.add('pc-processed');task.querySelectorAll('button').forEach(b=>b.disabled=true);const notice=document.createElement('div');notice.className='pc-confirm';notice.setAttribute('role','status');notice.textContent=`✓ 処理完了　${s.done} / ${s.count} 件`;task.append(notice);$('bar').textContent=`${JOBS.find(j=>j[0]===active)[1]}　残り ${s.count-s.done} 件`;$('status').textContent='処理済み — 次の業務へ';setTimeout(next,PC_FEEDBACK_MS);
  }else if(delay)setTimeout(next,delay);else next();}
 function draw(){if(!mode)return;let s=state[active],job=JOBS.find(j=>j[0]===active);$('menu').innerHTML='';$('menu').hidden=mode!=='PC';if(mode==='PC')JOBS.filter(j=>j[2]===mode).forEach(([id,name])=>{let b=document.createElement('button');b.className=id===active?'selected':'';b.textContent=`${name} ${state[id].done}/${state[id].count}`;b.onclick=()=>select(id);$('menu').append(b)});document.body.classList.toggle('pc-gesture',mode==='PC');$('workspace').className=mode==='PC'?'pc':'paper';$('bar').textContent=`${job[1]}　残り ${s.count-s.done} 件`;$('status').textContent='';$('task').classList.remove('pc-processed');$('task').innerHTML='';if(s.done>=s.count){$('task').innerHTML='<div class="complete"><h2>業務完了</h2><p>別の業務を選択してください。</p></div>';started=0;}else{if(!s.q)s.q=nextQuestion(active);if(active==='folder'&&s.q.cards.length>s.count-s.done)s.q.cards=s.q.cards.slice(0,s.count-s.done);(mode==='PC'?pcTask:paperTask)(active,s.q);const note=document.createElement('aside');note.className='job-note';note.textContent=NOTES[active];$('task').prepend(note);}}
-window.jobAPI={configure,show,suspend,snapshot,restore,setSound:on=>$('sound').checked=on,setSaving:on=>{saving=on;if(mode==='PC'){if(on){accrue();epoch++;cancelDrag();locked=true;}else{locked=false;started=performance.now();draw();}}applySaving();}};
+function extendCounts(pc,paper){for(const [type,counts] of [["PC",pc],["書類",paper]])ids(type).forEach((id,i)=>state[id].count=counts[i]);if(mode&&!locked)draw();}
+window.jobAPI={extendCounts,configure,show,suspend,snapshot,restore,setSound:on=>$('sound').checked=on,setSaving:on=>{saving=on;if(mode==='PC'){if(on){accrue();epoch++;cancelDrag();locked=true;}else{locked=false;started=performance.now();draw();}}applySaving();}};
 window.addEventListener('blur',()=>cancelDrag());
 
 // PCタップとフリックを区別。書類ドラッグには一切介入しない。
