@@ -1,3 +1,4 @@
+/* js/assets.js */
 // Original image keys; paths relative to index.html.
 const A = {
     "left_normal": "assets/desk/left_normal.webp",
@@ -47,6 +48,7 @@ const A = {
     "patrol_attack_hit_dark": "assets/encounters/patrol_attack_hit_dark.jpg"
 };
 
+/* js/config.js */
 // Prototype settings (unchanged from v0.11).
 const config = {
     // 飲食・眠気（coffee/food は現行の固定配置数の参考値）
@@ -56,8 +58,8 @@ const config = {
     foodEffect: 0.35,
     foodDuration: 120,
     initialSleep: 25,
-    sleepPerSecond: 0.16,
-    nightMs: 1200000, coffeeMs:3000, foodMs:6000, coffeeCost:180, foodCost:250, checkoutMs:15000, additionalAt:68, additionalPC:[10,6,4,4], additionalPaper:[7,7,4,6],
+    sleepPerSecond: 0.16, darkSleepMultiplier: 1.2, mailNoticeMs: 8000,
+    nightMs: 1200000, coffeeMs:3000, foodMs:6000, coffeeCost:180, foodCost:250, checkoutMs:15000, additionalAt:77, additionalPC:[10,6,4,4], additionalPaper:[7,7,4,6],
     basePay:8000, speedPay:6000, qualityPay:3000, errorCostPerPercent:100,
     fatigueBands: [
         {min:0, interval:[0,0],duration:[0,0],shade:0},
@@ -90,6 +92,7 @@ const config = {
     encounterHoldMs: 2200,
     scarePreMinMs: 750,
     scarePreMaxMs: 1400,
+    lightScarePreMinMs: 500, lightScarePreMaxMs: 1050,
     scareHitMs: 150,
     deathBlackMs: 1200,
     deathFadeMs: 1800,
@@ -102,6 +105,7 @@ const pcNames = ['売上データ入力', 'メール確認', 'データ照合', 
 
 const initialPCCounts=Object.freeze([...config.pcCounts]), initialPaperCounts=Object.freeze([...config.counts]);
 
+/* js/state.js */
 const $ = s => document.getElementById(s);
 let view = 'pc', dark = false, labels = false, used = new Set(), remain = [...config.counts], sleep = config.initialSleep, foodUntil = 0, selected = -1, toastTimer, gesture = null;
 
@@ -115,6 +119,7 @@ let monitorOn = true, pcZoomed = false, pcRemain = [...config.pcCounts], pcSaved
 let powerOut = false, prePower = null;
 let encounter = null, encounterTimer = null, defeated = false, riseFrame = null;
 
+/* js/desk.js */
 function notify(t) {
     $('toast').textContent = t;
     $('jobAlert').textContent = t;
@@ -187,6 +192,7 @@ function render() {
     stats();
 }
 
+/* js/food.js */
 let eating=null, coffeeUsed=0, foodUsed=0, foodDetail=null;
 function inspectFood(k){
     if(!gameActive()||eating||checkoutTimer||defeated||view!=='left')return;
@@ -215,6 +221,7 @@ function consume(k) {
 function updateEating(now){if(!eating)return; const p=Math.min(1,(now-eating.start)/eating.duration);$('eatProgress').value=p; if(p<1)return;const k=eating.kind;cancelEating();if(k==='coffee'){sleep=Math.max(0,sleep-config.coffeeEffect);resetSleepEffects();}else foodUntil=Date.now()+config.foodDuration*1000;notify(k==='coffee'?'コーヒーを飲んだ':'食事完了');render();}
 function cancelEating(){eating=null;$('eatPanel').hidden=true;closeFood();}
 
+/* js/sleep-effects.js */
 // Visual-only fatigue. Never changes lighting, input, or monster safety checks.
 let sleepBlinkAt=0,sleepBlinkEnd=0,sleepBand=-1;
 function fatigueBand(value){return config.fatigueBands.map(b=>value>=b.min).lastIndexOf(true);}
@@ -230,6 +237,7 @@ function updateSleepEffects(now){
 function randomBetween(range){return range[0]+Math.random()*(range[1]-range[0]);}
 $('sleepGaugeSetting').onchange=()=>stats();
 
+/* js/job-bridge.js */
 // UI bridge: iframe isolates mini-game CSS and pointer gestures from desk navigation.
 const pcJobIds=['sales','mail','compare','product'];
 const paperJobIds=['stamp','receipt','invoice','folder'];
@@ -240,13 +248,14 @@ function resetJobs(){config.pcCounts=[...initialPCCounts];config.counts=[...init
 function syncJobPane(){const mode=!defeated&&!powerOut&&view==='pc'&&pcZoomed&&monitorOn?'PC':!defeated&&view==='right'&&selected>=0?'書類':null;const key=mode==='書類'?paperJobIds[selected]:null;const api=jobApi();$('jobPane').hidden=!mode;$('jobPane').dataset.mode=mode||'';$('jobPane').classList.toggle('paper-dark',mode==='書類'&&dark);$('jobPane').style.setProperty('--paper-brightness',powerOut?config.outagePaperBrightness:config.darkPaperBrightness);$('pcBack').hidden=mode!=='PC';$('inboxButton').hidden=mode!=='PC';if(mode!=='PC')window.closeInbox?.();$('close').hidden=mode!=='書類';$('pcSave').hidden=mode!=='PC';$('pcStatus').hidden=mode!=='PC';$('jobtitle').textContent=mode==='PC'?'社内業務管理システム':mode==='書類'?jobs[selected][1]:'';if(mode!==jobMode||key!==jobKey){if(api){if(mode)api.show(mode,key||(mode==='PC'?pcTab:null));else api.suspend();}jobMode=mode;jobKey=key;}if(mode==='PC')$('jobPane').style.setProperty('--popup-top',$('jobPane').querySelector('.job-toolbar').offsetHeight+'px');if(api)api.setSound($('jobSound').checked);}
 window.jobCanCommit=mode=>gameActive()&&!window.wardenIsActive?.()&&jobReady&&!defeated&&!checkoutTimer&&(mode==='PC'?!powerOut&&view==='pc'&&pcZoomed&&monitorOn&&!saveTimer&&!window.popupIsBlocked?.()&&!window.inboxIsOpen?.():mode==='書類'&&view==='right'&&selected>=0);
 window.jobTabChanged=id=>{if(pcJobIds.includes(id))pcTab=id;};
-window.jobCommitted=(id,done,correct)=>{const i=pcJobIds.indexOf(id),j=paperJobIds.indexOf(id);if(i>=0&&window.jobCanCommit('PC')){pcTab=id;pcRemain[i]=config.pcCounts[i]-done;pcCorrect[i]=correct;drawPC();syncPC();}else if(j===selected&&j>=0&&window.jobCanCommit('書類')){remain[j]=config.counts[j]-done;paperCorrect[j]=correct;render();}stats();window.checkAdditional?.();};
+window.jobCommitted=(id,done,correct)=>{const i=pcJobIds.indexOf(id),j=paperJobIds.indexOf(id);if(i>=0&&window.jobCanCommit('PC')){pcTab=id;pcRemain[i]=config.pcCounts[i]-done;pcCorrect[i]=correct;drawPC();syncPC();}else if(j===selected&&j>=0&&window.jobCanCommit('書類')){remain[j]=config.counts[j]-done;paperCorrect[j]=correct;render();}stats();window.jobProgress?.();window.checkAdditional?.();};
 $('jobFrame').addEventListener('load',()=>{jobReady=!!$('jobFrame').contentWindow.jobAPI;if(!jobReady)return;resetJobs();syncJobPane();});
 $('jobSound').onchange=()=>jobApi()?.setSound($('jobSound').checked);
 function rollbackJobs(){jobApi()?.restore(savedJobs);pcCorrect=[...savedCorrect];jobMode=null;jobKey=null;jobApi()?.setSaving(false);}
 
 window.addEventListener('DOMContentLoaded',()=>{$('jobFrame').src='jobs/index.html'+(new URLSearchParams(location.search).get('rare')==='1'?'?rare=1':'');});
 
+/* js/paperwork.js */
 function openJob(i) {
     if (!gameActive() || eating || defeated) {return;}
     if (!remain[i]) {notify('この業務は完了済み');return;}
@@ -255,6 +264,7 @@ function openJob(i) {
 }
 function closeJob(){selected=-1;syncJobPane();}
 
+/* js/navigation.js */
 function cameraAvailable() {
     return monitorOn && !powerOut;
 }
@@ -356,6 +366,7 @@ toolbar.addEventListener('pointerup',e=>{const s=toolbarFlick;toolbarFlick=null;
 toolbar.addEventListener('pointercancel',()=>{toolbarFlick=null;},true);
 toolbar.addEventListener('click',e=>{if(toolbarSuppress){toolbarSuppress=false;e.preventDefault();e.stopImmediatePropagation();}},true);
 
+/* js/under-desk.js */
 function isUnder() {
     return view === 'look' || view === 'hide';
 }
@@ -437,6 +448,7 @@ $('clearEvent').onclick = () => {
     blink(render);
 };
 
+/* js/pc.js */
 function dirtyPC() {
     return pcRemain.some((n, i) => n !== pcSaved[i]);
 }
@@ -542,6 +554,7 @@ $('remoteOff').onclick = () => {
     $('remoteUI').hidden = true;
 };
 
+/* js/encounters.js */
 // Shared encounter state: independent of the currently visible screen.
 const risePreload = Object.keys(A).filter(k => k.startsWith('light_rise_') || k.startsWith('light_peek_') || k.startsWith('patrol_attack_')).map(k => {
     const img = new Image();
@@ -680,6 +693,7 @@ setInterval(() => {
     }
 }, 100);
 
+/* js/camera-bridge.js */
 $('retry').onclick = () => $('reset').click();
 window.cameraPower = function (out) {
     if (out === powerOut)
@@ -774,11 +788,17 @@ $('cameraFrame').src = 'camera/index.html';
 // Brief dimming only, without changing the actual power or lighting state.
 window.cameraFlicker=on=>{const stage=$('stage');stage.classList.toggle('breaker-flicker',!!on&&!dark&&!powerOut);};
 
+/* js/night.js */
 // Game lifecycle: real elapsed time, independent of camera and job views.
 let nightState='title', elapsed=0, lastTick=0, checkoutTimer=null, outages=0,lostWork=0,encountersSeen=0,encountersAvoided=0;
 const gameActive=()=>nightState==='playing';
 const remaining=()=>[...remain,...pcRemain].reduce((a,b)=>a+b,0);
 const totalJobs=()=>[...config.counts,...config.pcCounts].reduce((a,b)=>a+b,0);
+// Monotonic progress against the full workload, including not-yet-received work.
+let peakWork=0;
+const fullWork=()=>[...initialPCCounts,...initialPaperCounts,...config.additionalPC,...config.additionalPaper].reduce((a,b)=>a+b,0);
+window.jobProgress=()=>{peakWork=Math.max(peakWork,totalJobs()-remaining());return Math.min(1,peakWork/fullWork());};
+function sleepGain(dt,dim,food){return dt/1000*config.sleepPerSecond*(dim?config.darkSleepMultiplier:1)*(food?config.foodEffect:1);}
 function clockText(){const m=Math.min(360,Math.floor(elapsed/config.nightMs*360));return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');}
 function cancelCheckout(){clearTimeout(checkoutTimer);checkoutTimer=null;window.hideCheckout?.();jobApi()?.setSaving(false);updateCheckout();}
 function updateCheckout(){const b=$('checkout');b.hidden=remaining()!==0||!gameActive()||(typeof jobMode!=='undefined'&&jobMode!=='PC');b.disabled=!!checkoutTimer||!!saveTimer||dirtyPC()||!monitorOn||powerOut||window.popupIsBlocked?.();b.textContent=checkoutTimer?'送信中…':dirtyPC()?'保存後に退勤申請':'退勤申請';}
@@ -787,16 +807,17 @@ let deathTimers=[];
 function deathAfter(ms,fn){deathTimers.push(setTimeout(fn,ms));}
 function resetDeathPresentation(){deathTimers.forEach(clearTimeout);deathTimers=[];const o=$('deathOverlay');o.hidden=true;o.className='';$('deathImage').removeAttribute('src');$('resultScreen').classList.remove('deathReveal');$('rejoin').disabled=$('returnTitle').disabled=false;}
 function deathBlack(reason){const o=$('deathOverlay');o.className='black';deathAfter(config.deathBlackMs,()=>showResult(reason));}
-function playDeathScare(reason,pre,hit){const o=$('deathOverlay'),img=$('deathImage');o.className='pre';img.src=pre;o.hidden=false;const delay=config.scarePreMinMs+Math.random()*(config.scarePreMaxMs-config.scarePreMinMs);deathAfter(delay,()=>{img.src=hit;o.className='hit';deathAfter(config.scareHitMs,()=>deathBlack(reason));});}
+function playDeathScare(reason,pre,hit){const o=$('deathOverlay'),img=$('deathImage');o.className='pre';img.src=pre;o.hidden=false;const min=reason==='light'?config.lightScarePreMinMs:config.scarePreMinMs,max=reason==='light'?config.lightScarePreMaxMs:config.scarePreMaxMs;const delay=min+Math.random()*(max-min);deathAfter(delay,()=>{img.src=hit;o.className='hit';deathAfter(config.scareHitMs,()=>deathBlack(reason));});}
 function endNight(reason){if(!gameActive())return;defeated=true;clearTimeout(encounterTimer);freezeNight();if(reason==='sleep'){const o=$('deathOverlay');o.style.setProperty('--sleep-close',config.sleepCloseMs+'ms');o.className='sleepClose';o.hidden=false;deathAfter(config.sleepCloseMs,()=>deathBlack(reason));}else if(reason==='timeout'&&window.wardenDeath){window.wardenDeath();}else showResult(reason);}
 function revealResult(reason){const screen=$('resultScreen');$('deathOverlay').hidden=true;const death=reason!=='clear';screen.classList.toggle('deathReveal',death);if(!death)return;screen.style.setProperty('--death-fade',config.deathFadeMs+'ms');screen.style.setProperty('--death-heading',config.deathHeadingMs+'ms');screen.style.setProperty('--death-details',config.deathDetailsMs+'ms');$('rejoin').disabled=$('returnTitle').disabled=true;deathAfter(config.deathFadeMs+config.deathHeadingMs+config.deathDetailsMs,()=>{$('rejoin').disabled=$('returnTitle').disabled=false;});}
 function showResult(reason){nightState='result';$('resultScreen').hidden=false;$('titleScreen').hidden=true;const success=reason==='clear';const done=totalJobs()-remaining(),correct=[...pcCorrect,...paperCorrect].reduce((a,b)=>a+b,0),accuracy=done?100*correct/done:0;const speed=Math.round(config.speedPay*(1-elapsed/config.nightMs)),quality=Math.round(config.qualityPay*accuracy/100),mistakes=Math.round((100-accuracy)*config.errorCostPerPercent),drink=coffeeUsed*config.coffeeCost,meal=foodUsed*config.foodCost,pay=Math.max(0,config.basePay+speed+quality-mistakes-drink-meal);const yen=n=>'¥'+n.toLocaleString('ja-JP');const row=(a,b)=>`<div class="record"><span>${a}</span><b>${b}</b></div>`;const details=row('勤務終了',clockText())+row('業務処理',`${done} / ${totalJobs()}件`)+row('正確率',accuracy.toFixed(1)+'%')+row('停電 / 消失業務',`${outages}回 / ${lostWork}件`)+row('怪異遭遇 / 回避',`${encountersSeen} / ${encountersAvoided}回`);$('resultBody').innerHTML=success?`<article class="payslip"><small>人事労務管理部　社員番号 000184</small><h2>時間外勤務給与明細</h2><div class="stampMark">退勤許可</div><h3>支給</h3>${row('業務完了報酬',yen(config.basePay))}${row('早期退勤手当',yen(speed))}${row('業務精度手当',yen(quality))}<h3>控除</h3>${row('誤処理控除','−'+yen(mistakes))}${row('社内飲料費 '+coffeeUsed+'点','−'+yen(drink))}${row('社内食事費 '+foodUsed+'点','−'+yen(meal))}<h3>差引支給額</h3><div class="payTotal">${yen(pay)} <small>評価 ${pay>=14000?'S':pay>=12000?'A':pay>=10000?'B':pay>=8000?'C':'D'}</small></div>${details}<p>本日もお疲れ様でした。明日も通常どおり出勤してください。</p></article>`:`<article class="deathReport"><div class="employeeCard"><header>社員証　 EMPLOYEE ID</header><div class="idContent"><div class="photo"><svg viewBox="0 0 100 120" aria-label="顔写真は塗りつぶされています"><rect width="100" height="120" fill="#737d76"/>${'<g stroke="#211e1c" stroke-linecap="round" fill="none"><path d="M5 5L30 41L64 79L95 115M96 5L71 38L33 80L4 115" stroke-width="17"/><path d="M4 17L93 104M13 2L98 91M91 16L2 103M99 26L12 116M20 33L82 81L16 79L85 29L31 96L78 101L8 52L91 65" stroke-width="10"/></g>'}</svg></div><div>社員番号<br><strong>000184</strong><hr>所属　業務管理部<hr>勤務資格　${'無効'}<div class="stampMark">${'登録抹消'}</div></div></div></div><h2>${reason==='timeout'?'規定勤務時間超過':'勤務継続不能'}</h2>${row('処理区分',({patrol:'所在確認不能',light:'勤務継続不能',sleep:'勤務中の意識消失',timeout:'退勤記録なし'})[reason]||reason)}${details}<p>${reason==='timeout'?'規定の勤務時間を超過しました。欠員が発生しました。':'欠員が発生しました。後任社員の手配を開始します。'}</p></article>`;revealResult(reason);}
-function startNight(){if(!jobReady||!$('cameraFrame').contentWindow.startNight){$('startStatus').textContent='業務システムを読み込み中です。';return;}resetDeathPresentation();window.wardenReset?.();$('app').inert=false;$('resultScreen').hidden=true;$('reset').click();elapsed=0;outages=lostWork=encountersSeen=encountersAvoided=coffeeUsed=foodUsed=0;cancelEating();nightState='playing';lastTick=performance.now();$('titleScreen').hidden=true;$('cameraFrame').contentWindow.startNight($('breakerMode').value);render();}
+function startNight(){if(!jobReady||!$('cameraFrame').contentWindow.startNight){$('startStatus').textContent='業務システムを読み込み中です。';return;}resetDeathPresentation();window.wardenReset?.();$('app').inert=false;$('resultScreen').hidden=true;$('reset').click();elapsed=0;peakWork=0;outages=lostWork=encountersSeen=encountersAvoided=coffeeUsed=foodUsed=0;cancelEating();nightState='playing';lastTick=performance.now();$('titleScreen').hidden=true;$('cameraFrame').contentWindow.startNight($('breakerMode').value);render();}
 $('startNight').onclick=startNight;$('rejoin').onclick=startNight;$('returnTitle').onclick=()=>{resetDeathPresentation();$('resultScreen').hidden=true;$('titleScreen').hidden=false;nightState='title';};
 $('checkout').onclick=()=>{if(!gameActive()||remaining()||dirtyPC()||saveTimer||powerOut||!monitorOn||checkoutTimer||window.popupIsBlocked?.())return;jobApi()?.setSaving(true);window.beginCheckout?.();checkoutTimer=setTimeout(()=>{checkoutTimer=null;if(gameActive()&&!remaining()&&!dirtyPC()&&!powerOut&&monitorOn&&view==='pc'&&pcZoomed){if(elapsed+Math.max(0,performance.now()-lastTick)>=config.nightMs){endNight('timeout');return;}freezeNight();if(window.clearPresentation)window.clearPresentation();else showResult('clear');}else cancelCheckout();},config.checkoutMs);updateCheckout();};
-setInterval(()=>{if(!gameActive())return;const now=performance.now(),dt=Math.max(0,now-lastTick);lastTick=now;elapsed=Math.min(config.nightMs,elapsed+dt);sleep=Math.min(100,sleep+dt/1000*config.sleepPerSecond*(Date.now()<foodUntil?config.foodEffect:1));if(elapsed>=config.nightMs){endNight('timeout');return;}if(sleep>=100){endNight('sleep');return;}window.wardenTick?.();window.inboxTick?.();window.checkoutTick?.();window.popupUpdate?.(dt);updateEating(now);updateSleepEffects(now);stats();},100);
+setInterval(()=>{if(!gameActive())return;const now=performance.now(),dt=Math.max(0,now-lastTick);lastTick=now;elapsed=Math.min(config.nightMs,elapsed+dt);sleep=Math.min(100,sleep+sleepGain(dt,dark||powerOut,Date.now()<foodUntil));if(elapsed>=config.nightMs){endNight('timeout');return;}if(sleep>=100){endNight('sleep');return;}window.wardenTick?.();window.inboxTick?.();window.checkoutTick?.();window.popupUpdate?.(dt);updateEating(now);updateSleepEffects(now);stats();},100);
 $('cameraBlack').addEventListener('pointerdown',e=>gesture=[e.clientX,e.clientY]);$('cameraBlack').addEventListener('pointerup',e=>{if(gesture&&gesture[1]-e.clientY>35)change('pc');gesture=null;});
 
+/* js/warden.js */
 // Deadline apparition. Separate from fatigue and the three CCTV agents.
 let wardenActive=false,wardenNext=Infinity,wardenBand=-1,wardenVisits=0,wardenTimers=[],wardenOwnsInput=false;
 const wardenRange=range=>range[0]+Math.random()*(range[1]-range[0]);
@@ -836,6 +857,7 @@ window.wardenDeath=()=>{
     deathAfter(2400,()=>{$('deathOverlay').hidden=false;deathBlack('timeout');wardenRelease();});
 };
 
+/* js/popup-config.js */
 // Event catalogue. Edit text, button labels, timing and colors here.
 const popupConfig={firstMs:[240000,360000],gapMs:[180000,300000],maxEvents:4,idleMs:15000,endMs:2000,floodMs:4500,maxWindows:48,recoveryMs:10000,weights:{A:40,B:20,C:15,D:15,E:10}};
 const popupEvents=[];
@@ -859,6 +881,7 @@ popupEvent('D-06','',[msg('みえていますか',['はい','いいえ'],{style:
 [['すぐきます'],['OK'],'すぐきます','#a00000','#fff'],[['あなたを探しています','照合を実行しますか？'],['OK','照合'],'みつけた','#080808','#fff'],[['すぐに消せ'],['OK'],'すぐに消せ','#eee','#ad0000'],[['退勤しますか？','本当に退勤しますか？'],['はい','はい'],'逃げられない','#970000','#080808'],[['異常が検出されました。','異常を除去しますか？'],['詳細','実行'],'手遅れ','#080808','#e64b4b'],[['うしろ'],['OK'],'うしろ','#080808','#fff'],[['未登録の在席者を検出しました。','検出を終了しますか？'],['確認','終了'],'まだいる','#750000','#fff'],[['だれですか'],['OK'],'だれですか','#fff','#000']
 ].forEach(([qs,bs,text,bg,fg],i)=>popupEvent('E-0'+(i+1),'',qs.map((q,j)=>msg(q,[bs[j]])),{flood:{text,bg,fg}}));
 
+/* js/popups.js */
 // Popup clocks are advanced by the night loop; no independent timers survive a reset.
 let popupActive=null,popupSeen=new Set(),popupNext=0,popupCount=0,popupCrashUntil=0;
 const popupRand=range=>range[0]+Math.random()*(range[1]-range[0]);
@@ -879,7 +902,7 @@ function popupClear(animate=false){
 function popupDraw(){const layer=$('popupLayer');if(!layer)return;layer.replaceChildren();layer.classList.remove('crashed');if(popupCrashUntil){layer.classList.add('crashed');const el=document.createElement('div');el.className='popupCrash';el.textContent='システムは応答していません。\n再起動しています。';layer.append(el);return;}if(!popupActive)return;const a=popupActive;if(a.phase==='flood'){popupFloodDraw();return;}const s=a.event.steps[a.step];const placement=a.interacted?'popup-detail':'popup-notice';layer.append(popupWindow(a.event.title,s.text,s.buttons,[placement,s.style,a.step===0?'popup-enter':''].filter(Boolean).join(' '),()=>popupClear(true),b=>popupAnswer(b)));}
 function popupWindow(title,text,buttons,style,close,answer){const d=document.createElement('section');d.className='retroPopup '+(style||'');const h=document.createElement('header');const label=document.createElement('span');label.textContent=title||(style?.includes('popup-notice')?'社内通知':'　');h.append(label);const x=document.createElement('button');x.textContent='×';x.setAttribute('aria-label','通知を閉じる');x.onclick=close;h.append(x);d.append(h);const p=document.createElement('p');p.textContent=text;d.append(p);const row=document.createElement('div');row.className='retroButtons';for(const b of buttons){const btn=document.createElement('button');btn.textContent=b;btn.onclick=()=>answer(b);row.append(btn);}d.append(row);return d;}
 function popupStart(event){popupCount++;popupSeen.add(event.id);popupActive={event,step:0,age:0,phase:'dialog',shown:0,interacted:false};popupNext=elapsed+popupRand(popupConfig.gapMs);popupDraw();}
-function popupChoose(){const groups=Object.keys(popupConfig.weights).map(k=>({k,events:popupEvents.filter(e=>e.id[0]===k&&!popupSeen.has(e.id))})).filter(g=>g.events.length);if(!groups.length)return null;let n=Math.random()*groups.reduce((s,g)=>s+(popupConfig.weights[g.k]*(g.k==="E"||g.k==="D"?0.25+1.5*elapsed/1200000:1)),0);const g=groups.find(g=>(n-=(popupConfig.weights[g.k]*(g.k==="E"||g.k==="D"?0.25+1.5*elapsed/1200000:1)))<0)||groups.at(-1);const late=typeof elapsed!=="undefined"?elapsed/1200000:0;const weights=g.events.map(e=>{const severity=e.flood?5:e.id[0]==="D"?4:e.id[0]==="B"||e.id[0]==="C"?3:/みつけた|手遅れ|見ています|安全ではありません/.test(JSON.stringify(e))?4:1;return 0.3+Math.pow(late+.25,severity-1)*2+Math.pow(1-late,2)*(6-severity)/3;});let r=Math.random()*weights.reduce((a,b)=>a+b,0);return g.events[weights.findIndex(w=>(r-=w)<0)]||g.events.at(-1);}
+function popupChoose(){const groups=Object.keys(popupConfig.weights).map(k=>({k,events:popupEvents.filter(e=>e.id[0]===k&&!popupSeen.has(e.id))})).filter(g=>g.events.length);if(!groups.length)return null;let n=Math.random()*groups.reduce((s,g)=>s+(popupConfig.weights[g.k]*(g.k==="E"||g.k==="D"?0.25+1.5*(window.jobProgress?.()??0):1)),0);const g=groups.find(g=>(n-=(popupConfig.weights[g.k]*(g.k==="E"||g.k==="D"?0.25+1.5*(window.jobProgress?.()??0):1)))<0)||groups.at(-1);const late=typeof elapsed!=="undefined"?(window.jobProgress?.()??0):0;const weights=g.events.map(e=>{const severity=e.flood?5:e.id[0]==="D"?4:e.id[0]==="B"||e.id[0]==="C"?3:/みつけた|手遅れ|見ています|安全ではありません/.test(JSON.stringify(e))?4:1;return 0.3+Math.pow(late+.25,severity-1)*2+Math.pow(1-late,2)*(6-severity)/3;});let r=Math.random()*weights.reduce((a,b)=>a+b,0);return g.events[weights.findIndex(w=>(r-=w)<0)]||g.events.at(-1);}
 function popupAdvance(){const a=popupActive;if(!a)return;if(a.step+1<a.event.steps.length){a.step++;a.age=0;popupDraw();}else popupClear(true);}
 function popupAnswer(b){const a=popupActive;if(!a||a.phase!=='dialog')return;const s=a.event.steps[a.step];if(s.closeOnAnswer||s.cancel?.includes(b)){popupClear(true);return;}if(a.event.flood&&a.step===a.event.steps.length-1){a.phase='flood';a.age=0;a.shown=0;clearTimeout(saveTimer);saveTimer=null;cancelCheckout();jobApi()?.setSaving(true);drawPC();popupDraw();return;}if(a.step+1<a.event.steps.length)a.interacted=true;popupAdvance();}
 function popupFloodDraw(){const a=popupActive,layer=$('popupLayer');const count=Math.min(popupConfig.maxWindows,Math.floor(popupConfig.maxWindows*Math.pow(Math.max(0,a.age-400)/(popupConfig.floodMs-400),2.5)));while(a.shown<count){const i=a.shown++;const d=popupWindow('',a.event.flood.text,['OK'],'flood',()=>{},()=>{});d.style.left=(Math.random()*67)+'%';d.style.top=(Math.random()*70)+'%';if(i>=6){d.style.setProperty('--popup-bg',a.event.flood.bg);d.style.setProperty('--popup-fg',a.event.flood.fg);}layer.append(d);}}
@@ -894,11 +917,12 @@ $('popupLayer').addEventListener('click',e=>{if(popupSuppress){popupSuppress=fal
 
 window.popupIsBlocked=popupBlocked;window.popupResetNight=popupReset;window.popupUpdate=popupTick;window.popupPowerOut=()=>{popupActive=null;popupCrashUntil=0;popupDraw();};
 
+/* js/inbox.js */
 // Persistent personal inbox; separate from graded work and PC save snapshots.
 let inbox=[],detected=new Set(),additionalSent=false,inboxOpen=false,mailQueue=[],noticeUntil=0,noticeId=null,checkoutStarted=0;
 const overseasBody='こんにちは、勤務の人。\n\nこちらの仕事はまだ終了することができませんでした。\nあなたの仕事がほとんど終了していることを確認しました。\n\n追加の仕事をあなたに送信しました。\n今日の中にこれを終了してください。\n\n仕事を分けることができて嬉しいです';
 function mailReceive(from,subject,body,attachment=''){const m={id:inbox.length,from,subject,body,attachment,time:clockText(),read:false};inbox.push(m);mailQueue.push(m.id);drawInboxButton();if(inboxOpen)drawInbox();playMailSound();return m;}
-function drawInboxButton(){$('inboxButton').textContent='受信トレイ'+(inbox.some(m=>!m.read)?' ('+inbox.filter(m=>!m.read).length+')':'');}
+function drawInboxButton(){const n=inbox.filter(m=>!m.read).length;$('inboxButton').textContent='受信トレイ'+(n?' ('+n+')':'');$('mailUnread').textContent='✉ 未読 '+n+'件';$('mailUnread').hidden=!n;}
 function resetInbox(){inbox=[];detected.clear();additionalSent=false;mailQueue=[];noticeId=null;noticeUntil=0;closeInbox();$('mailNotice').hidden=true;drawInboxButton();}
 window.resetInbox=resetInbox;
 window.cameraDetected=(kind,cam)=>{if(!gameActive()||detected.has(kind))return;detected.add(kind);const loc='検出位置：CAM '+String(cam).padStart(2,'0');if(kind==='patrol')mailReceive('夜間在席管理システム','未登録の勤務者を検出しました',loc+'\n\n本日の夜間勤務者は1名です。\n監視カメラから状況を確認してください。');if(kind==='light')mailReceive('社内監視システム','光を探しています',loc+'\n\n光を探しています\n光を探しています\n光を探しています');if(kind==='breaker')mailReceive('設備管理システム','設備への接触を検出しました',loc+'（電気室）\n\n設備点検の予定はありません。\n入室記録は存在しません。\n\n映像を確認してください。');};
@@ -908,15 +932,17 @@ function drawInbox(){const list=$('mailList'),body=$('mailBody');list.replaceChi
 function openMail(id){if(!inbox[id])return;selectedMail=id;inbox[id].read=true;drawInboxButton();drawInbox();}
 function openInbox(id){if(!gameActive()||!pcZoomed||powerOut||!monitorOn||saveTimer||checkoutTimer||window.popupIsBlocked?.())return;inboxOpen=true;$('inboxPane').hidden=false;$('mailNotice').hidden=true;noticeId=null;if(id!=null)openMail(id);else drawInbox();}
 function closeInbox(){inboxOpen=false;selectedMail=null;$('inboxPane').hidden=true;}
-window.closeInbox=closeInbox;window.inboxIsOpen=()=>inboxOpen;window.inboxNoticeActive=()=>noticeId!==null||mailQueue.length>0;window.jobNightFraction=()=>elapsed/config.nightMs;
-$('inboxButton').onclick=()=>inboxOpen?closeInbox():openInbox();$('inboxClose').onclick=closeInbox;$('mailNotice').onclick=()=>openInbox(noticeId);
-window.inboxTick=()=>{const visible=gameActive()&&view==='pc'&&pcZoomed&&monitorOn&&!powerOut&&!inboxOpen&&!checkoutTimer&&!window.popupIsBlocked?.();if(!visible){$('mailNotice').hidden=true;return;}if(noticeId!==null&&elapsed>=noticeUntil){noticeId=null;$('mailNotice').hidden=true;}if(noticeId===null&&mailQueue.length){noticeId=mailQueue.shift();noticeUntil=elapsed+15000;const m=inbox[noticeId];$('mailNotice').textContent='✉ 新着メール　'+m.subject;}if(noticeId!==null){$('mailNotice').hidden=false;}};
+window.closeInbox=closeInbox;window.inboxIsOpen=()=>inboxOpen;window.inboxNoticeActive=()=>noticeId!==null||mailQueue.length>0;window.jobNightFraction=()=>window.jobProgress();
+$('inboxButton').onclick=()=>inboxOpen?closeInbox():openInbox();$('inboxClose').onclick=closeInbox;
+window.inboxTick=()=>{const visible=gameActive()&&!window.wardenIsActive?.();if(!visible){$('mailNotice').hidden=true;return;}if(noticeId!==null&&elapsed>=noticeUntil){noticeId=null;$('mailNotice').hidden=true;}if(noticeId===null&&mailQueue.length){noticeId=mailQueue.shift();noticeUntil=elapsed+config.mailNoticeMs;const m=inbox[noticeId];const location=m.body.match(/^検出位置：[^\n]+/)?.[0];$('mailNotice').textContent='✉ 新着メール　'+m.from+'\n'+m.subject+(location?'\n'+location:'');}if(noticeId!==null){$('mailNotice').hidden=false;}};
 window.beginCheckout=()=>{closeInbox();checkoutStarted=performance.now();$('checkoutPane').hidden=false;window.checkoutTick();};window.hideCheckout=()=>{$('checkoutPane').hidden=true;};$('checkoutCancel').onclick=cancelCheckout;
 window.checkoutTick=()=>{if($('checkoutPane').hidden)return;const t=performance.now()-checkoutStarted;const v=t<10000?Math.min(98,Math.floor(t/100)):99;$('checkoutProgress').value=v;$('checkoutPercent').textContent=v+'%';$('checkoutText').textContent=t<3000?'業務データを確認しています。':t<6000?'勤務記録を送信しています。':t<10000?'退勤許可を取得しています。':'サーバーからの応答を待っています。';};
 window.clearPresentation=()=>{const o=$('deathOverlay');o.hidden=false;o.className='black';const msg=document.createElement('div');msg.className='clearMessage';msg.textContent='退勤処理完了\n本日の勤務、お疲れ様でした。';o.append(msg);deathAfter(2000,()=>{msg.textContent='シャットダウンしています…';});deathAfter(4000,()=>msg.remove());deathAfter(7000,()=>showResult('clear'));};
-for(const id of ['inboxPane','checkoutPane','mailNotice']){let start=null,suppress=false;$(id).addEventListener('pointerdown',e=>{suppress=false;start=[e.clientX,e.clientY];},true);$(id).addEventListener('pointerup',e=>{if(start&&window.jobFlick(e.clientX-start[0],e.clientY-start[1])){suppress=true;e.preventDefault();}start=null;},true);$(id).addEventListener('click',e=>{if(suppress){e.stopImmediatePropagation();e.preventDefault();suppress=false;}},true);}
+for(const id of ['inboxPane','checkoutPane']){let start=null,suppress=false;$(id).addEventListener('pointerdown',e=>{suppress=false;start=[e.clientX,e.clientY];},true);$(id).addEventListener('pointerup',e=>{if(start&&window.jobFlick(e.clientX-start[0],e.clientY-start[1])){suppress=true;e.preventDefault();}start=null;},true);$(id).addEventListener('click',e=>{if(suppress){e.stopImmediatePropagation();e.preventDefault();suppress=false;}},true);}
 
 let mailAudio=null;document.addEventListener('pointerdown',()=>{try{mailAudio??=new (window.AudioContext||window.webkitAudioContext)();mailAudio.resume().catch(()=>{});}catch(_){}},{once:true});
 function playMailSound(){if(!mailAudio||!$('jobSound').checked)return;try{const t=mailAudio.currentTime;for(let i=0;i<2;i++){const o=mailAudio.createOscillator(),g=mailAudio.createGain(),a=t+i*.11;o.type='sine';o.frequency.value=i?880:660;g.gain.setValueAtTime(.0001,a);g.gain.linearRampToValueAtTime(.025,a+.012);g.gain.exponentialRampToValueAtTime(.0001,a+.13);o.connect(g).connect(mailAudio.destination);o.start(a);o.stop(a+.14);}}catch(_){}}
 
+/* js/main.js */
 render();
+

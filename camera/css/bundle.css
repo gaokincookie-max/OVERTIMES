@@ -1,3 +1,4 @@
+/* css/camera.css */
 * {
   box-sizing: border-box;
 }
@@ -312,3 +313,4 @@ header small {
   }
 }
 .story .tools,.story header small{display:none!important}
+
