@@ -1,7 +1,6 @@
 <!doctype html><html lang="ja">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>残業 / OVERTIME</title>
-<link rel="stylesheet" href="css/bundle.css">
 
 
 
@@ -9,11 +8,12 @@
 
 
 
-</head>
+
+<link rel="stylesheet" href="css/bundle.css"></head>
 <body>
 <div id="app" inert>
 <header>
-<b>OVERTIME / DESK + CCTV v0.30</b>
+<b>OVERTIME / DESK + CCTV v0.31</b>
 <button id="camera">上・監視</button>
 <button id="pc">中央・PC</button>
 <button id="left">左・飲食</button>
@@ -90,7 +90,10 @@
 <span>フリックで視点移動</span>
 </footer>
 </div>
-<section id="titleScreen" class="nightOverlay"><div class="titleContent"><small>INTERNAL ATTENDANCE SYSTEM</small><h1>残業</h1><div class="english">OVERTIME</div><p>本日の業務が残っています。<br>午前6時までに退勤申請を完了してください。</p><button id="startNight">残業を開始する</button><details><summary>業務マニュアル</summary><p>PC業務は保存が必要です。監視カメラで怪異を確認し、巡回社員からは机の下へ。光反応型には照明・モニターを消してください。新版では電気室を監視すると停電への進行が一時停止します。定期的に確認して退去を待ってください。旧版は累計3秒の監視で退去します。飲食は給与から控除され、完了まで操作できません。</p></details><label class="sleepSetting"><input id="ambientCaptionSetting" type="checkbox" checked> 環境音の字幕を表示</label><label class="sleepSetting"><input id="sleepGaugeSetting" type="checkbox" checked> 眠気ゲージを表示（検証用）</label><label class="sleepSetting">配電盤AI（検証用） <select id="breakerMode"><option value="persistent">新版：長時間拘束</option><option value="legacy">旧版：累計3秒監視</option></select></label><small id="startStatus">社内利用専用 / Ver.0.30</small></div></section><div id="startOverlay" hidden aria-hidden="true"><span>0:00</span></div><div id="wardenOverlay" hidden aria-hidden="true"><div id="wardenScene"><img id="wardenHall" src="assets/encounters/warden_hall.webp" alt=""><img id="wardenFigure" src="assets/encounters/warden.webp" alt=""><img id="wardenEye" src="assets/encounters/warden_eye.webp" alt=""><div class="wardenLid top"></div><div class="wardenLid bottom"></div></div></div><div id="deathOverlay" hidden aria-hidden="true"><img id="deathImage" alt=""><div class="eyelid top"></div><div class="eyelid bottom"></div></div><section id="resultScreen" class="nightOverlay" hidden><div class="resultWrap"><div id="resultBody"></div><div class="resultActions"><button id="rejoin">再出勤</button><button id="returnTitle">タイトルへ</button></div></div></section><script src="js/bundle.js"></script>
+<section id="titleScreen" class="nightOverlay"><div id="titleScene"><img id="titleBackground" src="assets/desk/pc_normal.jpg" alt=""><div id="titleShade"></div><div id="titleNoise"></div><span id="titleClock">23:59</span><div id="titleHome" class="titleContent"><small>INTERNAL ATTENDANCE SYSTEM</small><h1 id="titleName">残業</h1><div class="english" id="titleEnglish">OVERTIME</div><p id="titleMessage">本日の業務が残っています。</p><nav><button id="startNight">残業を開始する</button><button id="manualOpen">業務マニュアル</button><button id="settingsOpen">設定</button></nav><small id="startStatus">社内利用専用 / Ver.0.31</small></div>
+<section id="manualPanel" class="titlePanel manualPaper" hidden><button class="titleBack">戻る</button><small>業務管理部 / 社外秘 / OT-001</small><h2>夜間勤務の手引き</h2><h3>01　勤務</h3><p>午前6時までに指定された業務を完了し、所定の退勤処理を行ってください。許可を得ずに勤務を終了することは認められていません。</p><h3>02　業務</h3><p>PCおよび書類を使用します。各業務の指示書を参照し、PC業務は定期的に保存してください。</p><h3>03　設備</h3><p>監視設備、照明設備および非常時に使用可能なスペースが設けられています。必要に応じてご利用ください。</p><h3>04　体調</h3><p>勤務中の睡眠は禁止されています。備え付けの飲食物は自由に利用できます。代金は給与から差し引かれます。</p><h3>05　業務品質</h3><p>業務の処理状況および品質は常時記録されています。監査部からの連絡にはご注意ください。</p><h3>06　その他</h3><p>軽微な設備の異常について個別に報告する必要はありません。夜間勤務者による来訪者への応対は不要です。</p><h3>基本操作</h3><div class="operationMap"><span></span><span>上：監視</span><span></span><span>左：飲食</span><span>中央：PC</span><span>右：書類</span><span></span><span>下：机の下</span><span></span></div><p>フリックまたは画面上部のボタンで視点移動。PCはタップ、書類はタップ・ドラッグで操作します。照明とモニターは個別に操作できます。</p><p>それでは、良い勤務を。</p></section>
+<section id="settingsPanel" class="titlePanel" hidden><button class="titleBack">戻る</button><h2>設定</h2><label>全体音量 <output id="volumeValue">100%</output><input id="masterVolume" type="range" min="0" max="100" value="100" step="5"></label><label><input id="menuJobSound" type="checkbox" checked> 業務・操作音</label><label><input id="ambientCaptionSetting" type="checkbox" checked> 環境音字幕</label></section>
+<section id="developerPanel" class="titlePanel" hidden><button class="titleBack">戻る</button><h2>DEVELOPER SETTINGS</h2><label><input id="sleepGaugeSetting" type="checkbox" checked> 眠気ゲージ</label><label>配電盤AI <select id="breakerMode"><option value="persistent">新版：長時間拘束</option><option value="legacy">旧版：累計3秒監視</option></select></label><label><input id="menuEffects" type="checkbox" checked> メニュー異常演出</label><label>演出頻度 <select id="menuFrequency"><option value="normal">通常</option><option value="high">高頻度</option></select></label><label>演出プレビュー <select id="effectPreview"></select></label><button id="previewEffect">再生して戻る</button><button id="resetMenuSettings">設定初期化</button></section></div></section><div id="startOverlay" hidden aria-hidden="true"><span>0:00</span></div><div id="wardenOverlay" hidden aria-hidden="true"><div id="wardenScene"><img id="wardenHall" src="assets/encounters/warden_hall.webp" alt=""><img id="wardenFigure" src="assets/encounters/warden.webp" alt=""><img id="wardenEye" src="assets/encounters/warden_eye.webp" alt=""><div class="wardenLid top"></div><div class="wardenLid bottom"></div></div></div><div id="deathOverlay" hidden aria-hidden="true"><img id="deathImage" alt=""><div class="eyelid top"></div><div class="eyelid bottom"></div></div><section id="resultScreen" class="nightOverlay" hidden><div class="resultWrap"><div id="resultBody"></div><div class="resultActions"><button id="rejoin">再出勤</button><button id="returnTitle">タイトルへ</button></div></div></section><script src="js/bundle.js"></script>
 
 
 
