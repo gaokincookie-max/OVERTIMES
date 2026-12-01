@@ -47,7 +47,6 @@ const A = {
     "patrol_attack_hit_dark": "assets/encounters/patrol_attack_hit_dark.jpg"
 };
 
-;
 // Prototype settings (unchanged from v0.11).
 const config = {
     // 飲食・眠気（coffee/food は現行の固定配置数の参考値）
@@ -106,7 +105,6 @@ const pcNames = ['売上データ入力', 'メール確認', 'データ照合', 
 
 const initialPCCounts=Object.freeze([...config.pcCounts]), initialPaperCounts=Object.freeze([...config.counts]);
 
-;
 const $ = s => document.getElementById(s);
 let view = 'pc', dark = false, labels = false, used = new Set(), remain = [...config.counts], sleep = config.initialSleep, foodUntil = 0, selected = -1, toastTimer, gesture = null;
 
@@ -120,7 +118,6 @@ let monitorOn = true, pcZoomed = false, pcRemain = [...config.pcCounts], pcSaved
 let powerOut = false, prePower = null;
 let encounter = null, encounterTimer = null, defeated = false, riseFrame = null;
 
-;
 function notify(t) {
     $('toast').textContent = t;
     clearTimeout(toastTimer);
@@ -198,7 +195,6 @@ function render() {
     stats();
 }
 
-;
 let eating=null, coffeeUsed=0, foodUsed=0, foodDetail=null;
 function inspectFood(k){
     if(!gameActive()||eating||checkoutTimer||defeated||view!=='left')return;
@@ -227,7 +223,6 @@ function consume(k) {
 function updateEating(now){if(!eating)return; const p=Math.min(1,(now-eating.start)/eating.duration);$('eatProgress').value=p; if(p<1)return;const k=eating.kind;cancelEating();if(k==='coffee'){sleep=Math.max(0,sleep-config.coffeeEffect);resetSleepEffects();}else foodUntil=Date.now()+config.foodDuration*1000;notify(k==='coffee'?'コーヒーを飲んだ':'食事完了');render();}
 function cancelEating(){eating=null;$('eatPanel').hidden=true;closeFood();}
 
-;
 // Visual-only fatigue. Never changes lighting, input, or monster safety checks.
 let sleepBlinkAt=0,sleepBlinkEnd=0,sleepBand=-1;
 function fatigueBand(value){return config.fatigueBands.map(b=>value>=b.min).lastIndexOf(true);}
@@ -243,7 +238,6 @@ function updateSleepEffects(now){
 function randomBetween(range){return range[0]+Math.random()*(range[1]-range[0]);}
 $('sleepGaugeSetting').onchange=()=>stats();
 
-;
 // UI bridge: iframe isolates mini-game CSS and pointer gestures from desk navigation.
 const pcJobIds=['sales','mail','compare','product'];
 const paperJobIds=['stamp','receipt','invoice','folder'];
@@ -261,7 +255,6 @@ function rollbackJobs(){jobApi()?.restore(savedJobs);pcCorrect=[...savedCorrect]
 
 window.addEventListener('DOMContentLoaded',()=>{$('jobFrame').src='jobs/index.html'+(new URLSearchParams(location.search).get('rare')==='1'?'?rare=1':'');});
 
-;
 function openJob(i) {
     if (!gameActive() || eating || defeated) {return;}
     if (!remain[i]) {notify('この業務は完了済み');return;}
@@ -270,7 +263,6 @@ function openJob(i) {
 }
 function closeJob(){selected=-1;syncJobPane();}
 
-;
 function cameraAvailable() {
     return monitorOn && !powerOut;
 }
@@ -372,7 +364,6 @@ toolbar.addEventListener('pointerup',e=>{const s=toolbarFlick;toolbarFlick=null;
 toolbar.addEventListener('pointercancel',()=>{toolbarFlick=null;},true);
 toolbar.addEventListener('click',e=>{if(toolbarSuppress){toolbarSuppress=false;e.preventDefault();e.stopImmediatePropagation();}},true);
 
-;
 function isUnder() {
     return view === 'look' || view === 'hide';
 }
@@ -454,7 +445,6 @@ $('clearEvent').onclick = () => {
     blink(render);
 };
 
-;
 function dirtyPC() {
     return pcRemain.some((n, i) => n !== pcSaved[i]);
 }
@@ -560,7 +550,6 @@ $('remoteOff').onclick = () => {
     $('remoteUI').hidden = true;
 };
 
-;
 // Shared encounter state: independent of the currently visible screen.
 const risePreload = Object.keys(A).filter(k => k.startsWith('light_rise_') || k.startsWith('light_peek_') || k.startsWith('patrol_attack_')).map(k => {
     const img = new Image();
@@ -699,7 +688,6 @@ setInterval(() => {
     }
 }, 100);
 
-;
 $('retry').onclick = () => $('reset').click();
 window.cameraPower = function (out) {
     if (out === powerOut)
@@ -794,7 +782,6 @@ $('cameraFrame').src = 'camera/index.html';
 // Brief dimming only, without changing the actual power or lighting state.
 window.cameraFlicker=on=>{const stage=$('stage');stage.classList.toggle('breaker-flicker',!!on&&!dark&&!powerOut);};
 
-;
 // Game lifecycle: real elapsed time, independent of camera and job views.
 let nightState='title', elapsed=0, lastTick=0, checkoutTimer=null, outages=0,lostWork=0,encountersSeen=0,encountersAvoided=0;
 const gameActive=()=>nightState==='playing';
@@ -822,10 +809,10 @@ function startNight(){
     clearAmbientCaption();if(!jobReady||!$('cameraFrame').contentWindow.startNight){$('startStatus').textContent='業務システムを読み込み中です。';return;}
     resetDeathPresentation();window.wardenReset?.();$('app').inert=true;
     const mode=$('breakerMode').value,overlay=$('startOverlay');
-    nightState='intro';window.menuStop?.();overlay.hidden=false;overlay.className='';
+    nightState='intro';overlay.hidden=false;overlay.className='';
     overlay.style.setProperty('--intro-fade',config.introFadeMs+'ms');
     deathAfter(config.introDarkMs,()=>{
-        $('resultScreen').hidden=true;$('titleScreen').hidden=true;$('reset').click();
+        window.menuStop?.();$('resultScreen').hidden=true;$('titleScreen').hidden=true;$('reset').click();
         elapsed=0;peakWork=0;outages=lostWork=encountersSeen=encountersAvoided=coffeeUsed=foodUsed=0;cancelEating();render();overlay.className='clock';
     });
     deathAfter(config.introDarkMs+config.introClockMs,()=>{overlay.className='fade';});
@@ -838,7 +825,6 @@ $('checkout').onclick=()=>{if(!gameActive()||remaining()||dirtyPC()||saveTimer||
 setInterval(()=>{if(!gameActive())return;const now=performance.now(),dt=Math.max(0,now-lastTick);lastTick=now;elapsed=Math.min(config.nightMs,elapsed+dt);sleep=Math.min(100,sleep+sleepGain(dt,dark||powerOut,Date.now()<foodUntil));const reason=window.wardenDeathReason?.()||(elapsed>=config.nightMs?'timeout':null);if(reason){endNight(reason);return;}if(sleep>=100){endNight('sleep');return;}window.wardenTick?.();window.inboxTick?.();window.checkoutTick?.();window.popupUpdate?.(dt);updateEating(now);updateSleepEffects(now);stats();},100);
 $('cameraBlack').addEventListener('pointerdown',e=>gesture=[e.clientX,e.clientY]);$('cameraBlack').addEventListener('pointerup',e=>{if(gesture&&gesture[1]-e.clientY>35)change('pc');gesture=null;});
 
-;
 // Quality violations survive PC rollback. Only a new shift resets the record.
 let violationValue=0,wardenPenalty=0,auditNotices=new Set();
 function resetAudit(){violationValue=0;wardenPenalty=0;auditNotices.clear();}
@@ -862,7 +848,6 @@ function wardenTimeValue(ms){const start=config.nightMs*config.audit.timeStart;r
 window.wardenValue=(ms=elapsed)=>Math.min(100,wardenTimeValue(ms)+wardenPenalty);
 window.wardenDeathReason=(ms=elapsed)=>window.wardenValue(ms)>=100?(ms>=config.nightMs?'timeout':'audit'):null;
 
-;
 // Deadline apparition. Separate from fatigue and the three CCTV agents.
 let wardenActive=false,wardenNext=Infinity,wardenBand=-1,wardenTimers=[],wardenOwnsInput=false;
 const wardenRange=range=>range[0]+Math.random()*(range[1]-range[0]);
@@ -901,7 +886,6 @@ window.wardenDeath=(reason="timeout")=>{
     deathAfter(2400,()=>{$('deathOverlay').hidden=false;deathBlack(reason);wardenRelease();});
 };
 
-;
 // Event catalogue. Edit text, button labels, timing and colors here.
 const popupConfig={firstMs:[240000,360000],gapMs:[180000,300000],maxEvents:4,idleMs:15000,endMs:2000,floodMs:4500,maxWindows:48,recoveryMs:10000,weights:{A:40,B:20,C:15,D:15,E:10}};
 const popupEvents=[];
@@ -925,7 +909,6 @@ popupEvent('D-06','',[msg('みえていますか',['はい','いいえ'],{style:
 [['すぐきます'],['OK'],'すぐきます','#a00000','#fff'],[['あなたを探しています','照合を実行しますか？'],['OK','照合'],'みつけた','#080808','#fff'],[['すぐに消せ'],['OK'],'すぐに消せ','#eee','#ad0000'],[['退勤しますか？','本当に退勤しますか？'],['はい','はい'],'逃げられない','#970000','#080808'],[['異常が検出されました。','異常を除去しますか？'],['詳細','実行'],'手遅れ','#080808','#e64b4b'],[['うしろ'],['OK'],'うしろ','#080808','#fff'],[['未登録の在席者を検出しました。','検出を終了しますか？'],['確認','終了'],'まだいる','#750000','#fff'],[['だれですか'],['OK'],'だれですか','#fff','#000']
 ].forEach(([qs,bs,text,bg,fg],i)=>popupEvent('E-0'+(i+1),'',qs.map((q,j)=>msg(q,[bs[j]])),{flood:{text,bg,fg}}));
 
-;
 // Popup clocks are advanced by the night loop; no independent timers survive a reset.
 let popupActive=null,popupSeen=new Set(),popupNext=0,popupCount=0,popupCrashUntil=0;
 const popupRand=range=>range[0]+Math.random()*(range[1]-range[0]);
@@ -961,7 +944,6 @@ $('popupLayer').addEventListener('click',e=>{if(popupSuppress){popupSuppress=fal
 
 window.popupIsBlocked=popupBlocked;window.popupResetNight=popupReset;window.popupUpdate=popupTick;window.popupPowerOut=()=>{popupActive=null;popupCrashUntil=0;popupDraw();};
 
-;
 // Persistent personal inbox; separate from graded work and PC save snapshots.
 let inbox=[],detected=new Set(),additionalSent=false,inboxOpen=false,mailQueue=[],noticeUntil=0,noticeId=null,checkoutStarted=0,startMailSent=false,noticePausedAt=null;
 const overseasBody='こんにちは、勤務の人。\n\nこちらの仕事はまだ終了することができませんでした。\nあなたの仕事がほとんど終了していることを確認しました。\n\n追加の仕事をあなたに送信しました。\n今日の中にこれを終了してください。\n\n仕事を分けることができて嬉しいです';
@@ -1012,7 +994,6 @@ for(const id of ['inboxPane','checkoutPane']){let start=null,suppress=false;$(id
 let mailAudio=null;document.addEventListener('pointerdown',()=>{try{mailAudio??=new (window.AudioContext||window.webkitAudioContext)();mailAudio.resume().catch(()=>{});}catch(_){}},{once:true});
 function playMailSound(){const volume=window.getMasterVolume?.()??1;if(!mailAudio||!$('jobSound').checked||volume<=0)return;try{const t=mailAudio.currentTime;for(let i=0;i<2;i++){const o=mailAudio.createOscillator(),g=mailAudio.createGain(),a=t+i*.11;o.type='sine';o.frequency.value=i?880:660;g.gain.setValueAtTime(.0001,a);g.gain.linearRampToValueAtTime(Math.max(.0001,.025*volume),a+.012);g.gain.exponentialRampToValueAtTime(.0001,a+.13);o.connect(g).connect(mailAudio.destination);o.start(a);o.stop(a+.14);}}catch(_){}}
 
-;
 // Menu-only atmosphere, deliberately independent of the night simulation.
 const menuConfig={holdMs:5000,departMs:400,checkMs:10000,cooldownMs:8000,bootChance:.008,events:[
  {id:'flicker',name:'照明のちらつき',tier:0,ms:350}, {id:'noise',name:'映像ノイズ',tier:0,ms:650}, {id:'tint',name:'色調異常',tier:0,ms:600}, {id:'blackout',name:'一時消灯',tier:1,ms:1200},
@@ -1022,7 +1003,6 @@ const menuConfig={holdMs:5000,departMs:400,checkMs:10000,cooldownMs:8000,bootCha
 ],results:{patrol:'来訪者への応対は必要ありません。',light:'不要な照明は消灯してください。',sleep:'勤務中の睡眠は禁止されています。',audit:'前回の勤務資格が失効しています。',timeout:'未完了の業務が引き継がれました。',clear:'本日も出勤ありがとうございます。'}};
 function menuOdds(seconds){return seconds<10?[0,0,0]:seconds<30?[.1,0,0]:seconds<60?[.2,.03,.005]:seconds<120?[.25,.06,.01]:seconds<180?[.3,.1,.02]:[.3,.12,.03];}
 
-;
 (()=>{
  const el=id=>document.getElementById(id), scene=el('titleScene'), home=el('titleHome'), panels=['manualPanel','settingsPanel','developerPanel'];
  const defaults={masterVolume:'100',menuJobSound:'1',ambientCaptionSetting:'1',sleepGaugeSetting:'1',breakerMode:'persistent',menuEffects:'1',menuFrequency:'normal'};
@@ -1037,7 +1017,8 @@ function menuOdds(seconds){return seconds<10?[0,0,0]:seconds<30?[.1,0,0]:seconds
  function restore(){clearTimeout(endTimer);endTimer=null;active=null;scene.classList.remove('flicker','noise','blackout','tint');el('titleName').textContent='残業';el('titleEnglish').textContent='OVERTIME';el('titleClock').textContent='23:59';el('titleMessage').textContent='本日の業務が残っています。';el('startNight').textContent='残業を開始する';}
  function visible(){return nightState==='title'&&!el('titleScreen').hidden&&!panel&&!document.hidden;}
  function play(id,forced=false){if(!visible()||(!forced&&(!el('menuEffects').checked||active||performance.now()<cooldown)))return false;const e=menuConfig.events.find(x=>x.id===id);if(!e)return false;restore();active=id;last=id;if(e.tier===2)rare=true;const target={message:'titleMessage',button:'startNight',clock:'titleClock',title:'titleName',english:'titleEnglish',idle:'titleMessage'}[id];if(target)el(target).textContent=e.values[Math.floor(Math.random()*e.values.length)];else scene.classList.add(id);endTimer=setTimeout(()=>{restore();cooldown=performance.now()+menuConfig.cooldownMs;},e.ms);return true;}
- function open(id){restore();panel=id;home.hidden=!!id;panels.forEach(p=>el(p).hidden=p!==id);if(!id)cooldown=performance.now()+menuConfig.cooldownMs;}
+ function open(id){restore();if(id==='manualPanel')showPage(0);panel=id;home.hidden=!!id;panels.forEach(p=>el(p).hidden=p!==id);if(!id)cooldown=performance.now()+menuConfig.cooldownMs;}
+ let page=0;const pages=[...document.querySelectorAll('.manualPage')];function showPage(n){page=Math.max(0,Math.min(pages.length-1,n));pages.forEach((p,i)=>p.hidden=i!==page);el('manualNumber').textContent=`${page+1} / ${pages.length}`;el('manualPrev').disabled=page===0;el('manualNext').disabled=page===pages.length-1;}el('manualPrev').onclick=()=>showPage(page-1);el('manualNext').onclick=()=>showPage(page+1);
  el('manualOpen').onclick=()=>open('manualPanel');document.querySelectorAll('.titleBack').forEach(b=>b.onclick=()=>open(null));
  const settings=el('settingsOpen');function cancelHold(){clearTimeout(hold);hold=null;pointer=null;}
  settings.addEventListener('pointerdown',e=>{if(e.button!==0)return;cancelHold();held=false;blockedClick=false;pointer=e.pointerId;hold=setTimeout(()=>{held=true;blockedClick=true;cancelHold();open('developerPanel');},menuConfig.holdMs);});
@@ -1047,10 +1028,9 @@ function menuOdds(seconds){return seconds<10?[0,0,0]:seconds<30?[.1,0,0]:seconds
  el('resetMenuSettings').onclick=()=>{Object.entries(defaults).forEach(([id,v])=>{apply(id,v);store(id,v);});syncAudio();};
  window.menuResult=reason=>{result=reason;};window.menuStop=()=>{cancelHold();restore();scene.classList.add('departing');};
  window.menuEnter=()=>{scene.classList.remove('departing');open(null);entered=performance.now();cooldown=entered;rare=false;last=null;if(result&&menuConfig.results[result]&&el('menuEffects').checked){el('titleMessage').textContent=menuConfig.results[result];active='result';endTimer=setTimeout(restore,5000);}result=null;};
- const original=el('startNight').onclick;el('startNight').onclick=()=>{if(nightState!=='title'||!jobReady||!el('cameraFrame').contentWindow.startNight){original();return;}window.menuStop();el('startNight').disabled=true;el('manualOpen').disabled=true;settings.disabled=true;setTimeout(()=>{el('startNight').disabled=false;el('manualOpen').disabled=false;settings.disabled=false;original();},menuConfig.departMs);};
+
  setInterval(()=>{if(!visible()||!el('menuEffects').checked||active||performance.now()<cooldown||scene.classList.contains('departing'))return;const seconds=(performance.now()-entered)/1000,odds=menuOdds(seconds),factor=el('menuFrequency').value==='high'?3:1,r=Math.random();let tier=r<odds[2]*factor?2:r<(odds[2]+odds[1])*factor?1:r<(odds[2]+odds[1]+odds[0])*factor?0:-1;if(tier<0||tier===2&&rare)return;const options=menuConfig.events.filter(e=>e.tier===tier&&e.id!==last&&(e.id!=='idle'||seconds>=300));if(options.length)play(options[Math.floor(Math.random()*options.length)].id);},menuConfig.checkMs);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelHold();restore();}});if(el('menuEffects').checked&&Math.random()<menuConfig.bootChance)play('message',true);
 })();
 
-;
 render();
