@@ -1,4 +1,3 @@
-/* js/config.js */
 const JOBS=[['sales','売上入力','PC',20],['mail','メール仕分け','PC',12],['compare','データ照合','PC',8],['product','商品登録','PC',8],['stamp','承認・押印','書類',14],['receipt','領収書仕分け','書類',14],['invoice','請求書照合','書類',8],['folder','資料整理','書類',12]];
 const $=id=>document.getElementById(id);
 const pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -8,13 +7,168 @@ const yen=n=>n.toLocaleString('ja-JP')+'円';
 // PC処理完了を表示する時間（ミリ秒）
 const PC_FEEDBACK_MS=420;
 
-/* js/rare.js */
+// Normal work mail: archive, action, delete. Full bodies include their own salutations.
+const MAILS = [
+  [
+    [
+      "来月の勤務予定の共有",
+      "人事部　佐藤",
+      "社員各位\n\n来月分の勤務予定表が確定しましたので、社内共有フォルダの「勤務管理」に掲載しました。月初の棚卸しに伴い、営業部と商品管理部の一部で勤務時間が変更されています。\n\n各部署での予定確認にご利用ください。なお、今回の共有に対する返信は不要です。\n人事部　佐藤"
+    ],
+    [
+      "定例会議資料の送付（共有）",
+      "総務部　中村",
+      "お疲れ様です。総務部の中村です。\n\n本日の定例会議で使用した資料一式を共有いたします。資料には各部署の報告事項、来月の予定および共用設備の利用状況をまとめています。\n\n欠席された方も後日参照できるよう、会議資料フォルダに同じ内容を保存済みです。返信は不要です。"
+    ],
+    [
+      "事務室の利用時間のお知らせ",
+      "総務部　施設担当",
+      "社員各位\n\n来週より、二階事務室の通常利用時間を午前8時から午後8時までといたします。夜間勤務者については従来どおり、登録済みの社員証で入室できます。\n\n変更後の利用時間は各入口の掲示板にも掲載しております。本メールは周知のみとなります。"
+    ],
+    [
+      "定期設備点検のお知らせ",
+      "設備管理部　小林",
+      "お疲れ様です。設備管理部です。\n\n明日の午後1時から3時にかけて、空調設備および共用部の照明の定期点検を実施します。点検中は一部の通路を作業員が通行しますが、通常業務への影響はありません。\n\n各部署への事前周知としてお送りしています。返信や申請は不要です。"
+    ],
+    [
+      "業務マニュアル改訂版の共有",
+      "業務管理部　石井",
+      "各位\n\n伝票登録と書類保管に関する業務マニュアルを改訂しました。今回の改訂では、入力項目の説明と保管先の一覧を追加しています。\n\n最新版は社内ポータルの業務資料欄に掲載済みです。今後の作業時にご参照ください。旧版からの手続き変更はありません。"
+    ],
+    [
+      "営業会議の議事録共有",
+      "営業部　佐々木",
+      "お疲れ様です。\n\n本日開催した営業会議の議事録を共有いたします。今月の受注状況、主要取引先への納品予定、来月の販売計画について記録しています。\n\n会議で決定した事項は各担当者へ別途連絡済みです。本メールへの回答は不要ですので、資料として保管してください。"
+    ],
+    [
+      "来月の休業日のお知らせ",
+      "人事部　勤務管理担当",
+      "社員各位\n\n来月の会社指定休業日を社内カレンダーに反映しました。休業日中の窓口業務は停止しますが、事前に登録された夜間勤務および設備保守は通常どおり実施されます。\n\n勤務予定の作成時にご参照ください。個別の勤務変更については担当部署から別途ご連絡します。"
+    ],
+    [
+      "社内報・今月号の配布",
+      "総務部　広報担当",
+      "お疲れ様です。\n\n今月の社内報を発行しました。新入社員の紹介、各部署の取り組み、事務用品の再利用に関する活動報告を掲載しています。\n\n電子版は社内ポータルから閲覧できます。紙面版も休憩室に数部用意しておりますので、ご自由にお取りください。"
+    ],
+    [
+      "組織図改訂のお知らせ",
+      "人事部　高橋",
+      "各部署の皆様\n\n来月付の組織変更に伴い、社内の組織図を更新しました。商品管理課の担当範囲を一部変更し、問い合わせ窓口を業務管理部に統一します。\n\n新しい組織図は共有フォルダに掲載済みです。連絡先の確認資料としてご利用ください。返信は不要です。"
+    ],
+    [
+      "入館証の定期更新日程のお知らせ",
+      "総務部　庶務担当",
+      "社員各位\n\n入館証の定期更新を来月の第2週に実施します。更新は総務部で順次行い、現在使用しているカードは更新日まで引き続き利用できます。\n\n個人ごとの受付日時は後日通知します。現時点での手続きや返信は必要ありません。"
+    ]
+  ],
+  [
+    [
+      "【至急】納品予定日の返信依頼",
+      "営業部　田中",
+      "お疲れ様です。営業部の田中です。\n\n取引先から、次回納品分の到着予定日について問い合わせがありました。先方では受入担当者の勤務調整が必要とのことです。\n\n出荷予定表をご確認のうえ、本日中に予定日をご返信いただけますでしょうか。夜分に恐れ入りますが、よろしくお願いいたします。"
+    ],
+    [
+      "売上伝票の金額確認依頼（本日中）",
+      "経理部　山本",
+      "お疲れ様です。\n\n本日登録された売上伝票のうち、管理番号S-1842の金額が集計表と一致していません。原本の金額と登録済みの金額を照合していただけますでしょうか。\n\n月次集計に使用するため、確認結果を本日中に経理部へご連絡ください。よろしくお願いいたします。"
+    ],
+    [
+      "備品購入申請の承認依頼",
+      "総務部　中村",
+      "お疲れ様です。総務部です。\n\n営業部から提出された事務用品の購入申請について、予算残額の確認が完了しました。申請金額は8,400円で、購入予定日は明日となっています。\n\n申請書の内容をご確認いただき、業務管理システム上で承認または差し戻しの処理をお願いいたします。"
+    ],
+    [
+      "見積書の記載内容確認依頼",
+      "営業部　佐々木",
+      "お疲れ様です。\n\n明日送付予定の法人向け見積書を作成しました。前回の見積もりから数量が変更されているため、単価と合計金額に誤りがないか確認をお願いしたいです。\n\n確認後、問題の有無を営業部までご返信ください。修正箇所がある場合は該当項目もお知らせください。"
+    ],
+    [
+      "提出書類の記載漏れ修正依頼",
+      "人事部　佐藤",
+      "お疲れ様です。人事部の佐藤です。\n\n先日提出いただいた勤務実績報告書を確認したところ、所属部署と承認者の欄が未記入となっていました。現在の状態では月次処理に登録できません。\n\nお手数ですが、該当欄を追記し、明日の午前10時までに再提出をお願いいたします。"
+    ],
+    [
+      "交通費精算の承認依頼",
+      "経理部　高橋",
+      "お疲れ様です。\n\n今月分の交通費精算申請が承認待ちとなっております。申請には取引先訪問時の乗車券代と移動経路が記載されており、領収書も添付されています。\n\n支払処理の締切が近いため、内容を確認のうえ、承認または差し戻しをお願いいたします。"
+    ],
+    [
+      "商品在庫数の回答依頼",
+      "営業部　小川",
+      "お疲れ様です。営業部の小川です。\n\n取引先からコピー用紙の追加注文をいただきました。希望数量は20箱ですが、倉庫の登録在庫と実際の出荷可能数に差がある可能性があります。\n\n現在の在庫数をご確認いただき、確保可能な数量を明朝までにご回答ください。"
+    ],
+    [
+      "打ち合わせ候補日の返信依頼",
+      "総務部　松本",
+      "お疲れ様です。\n\n来月の業務手順見直しに向け、各部署の担当者を集めた打ち合わせを予定しています。候補は来週火曜日の午後2時、水曜日の午前10時、木曜日の午後3時です。\n\nご都合のよい時間帯を本日中にご返信ください。集計後、正式な日程をご案内します。"
+    ],
+    [
+      "発注数量の確認・回答依頼",
+      "商品管理部　田村",
+      "お疲れ様です。\n\n明日の発注予定データについて、依頼票ではモニター12台、登録画面では10台となっています。誤った数量で発注されることを防ぐため、原本の確認をお願いします。\n\n正しい数量を商品管理部へご連絡ください。回答を受け次第、発注データを確定します。"
+    ],
+    [
+      "請求書の修正・再提出依頼",
+      "経理部　山本",
+      "お疲れ様です。経理部です。\n\n先日ご提出いただいた請求書について、商品単価の一部が契約時の金額と異なっていました。対象は管理番号I-206の明細2行目です。\n\nお手数ですが、契約書と照合して金額を修正し、明日の午前中までに再提出をお願いいたします。"
+    ]
+  ],
+  [
+    [
+      "【広告】期間限定・法人向け事務用品セール",
+      "オフィスパートナー販売事務局",
+      "法人のお客様へ\n\nただいま事務用品のまとめ買いセールを開催しております。コピー用紙、ファイル、筆記具など、日常業務に欠かせない商品を特別価格でご用意しました。\n\n対象商品は在庫がなくなり次第終了となります。この機会にぜひご検討ください。\n※本メールは広告配信専用です。"
+    ],
+    [
+      "【広告】勤怠管理クラウドのご紹介",
+      "ワークライン営業事務局",
+      "企業のご担当者様\n\n勤怠集計や勤務予定の管理にお困りではありませんか。弊社では、中小規模の事業所向けにクラウド型の勤怠管理サービスをご提供しております。\n\n初期設定を支援する導入プランもございます。サービス紹介資料は弊社サイトにて公開中です。\n※営業案内として配信しています。"
+    ],
+    [
+      "【広告】新規契約限定キャンペーン",
+      "ビジネスネット販売センター",
+      "法人のお客様へ\n\n新規契約をご検討中のお客様を対象に、オフィス向け通信サービスの初月利用料割引を実施しております。複数拠点での契約にも対応可能です。\n\nキャンペーンは今月末までとなります。詳細は商品案内ページをご覧ください。\n※本メールは一斉配信です。"
+    ],
+    [
+      "【広告】無料オンラインセミナーのご案内",
+      "業務効率化セミナー運営事務局",
+      "ご担当者様\n\n事務作業の効率化をテーマとした無料オンラインセミナーを開催いたします。表計算ソフトの活用方法や定型業務の見直しについて、講師が事例を交えて解説します。\n\n参加を希望される方は開催案内をご覧ください。定員に達し次第、受付を終了します。\n※広告メールです。"
+    ],
+    [
+      "【広告】新型デスクライト発売のお知らせ",
+      "ルミナ事務機器 販売部",
+      "法人のお客様各位\n\nこのたび、明るさと色温度を調整できる業務用デスクライトを発売しました。省スペースの設計で、書類作業やパソコン業務にも適しています。\n\n複数台購入向けの販売プランをご用意しております。商品カタログにて詳細をご確認ください。\n※商品宣伝のための配信です。"
+    ],
+    [
+      "【広告】今月限定クーポンの配信",
+      "オフィス通販サービス事務局",
+      "いつもご覧いただきありがとうございます。\n\n今月のおすすめ商品に利用できる割引クーポンを配信いたします。対象はデスク収納用品と文具の一部で、期間内のお買い物にご利用いただけます。\n\n他の割引との併用はできません。詳しい利用条件はキャンペーン案内をご覧ください。\n※配信専用メールです。"
+    ],
+    [
+      "【広告】会員登録特典のご案内",
+      "法人購買サービス運営事務局",
+      "企業のご担当者様\n\n弊社の法人購買サービスでは、新規会員登録キャンペーンを実施しています。登録後は事務用品の注文履歴管理やまとめ買い割引などをご利用いただけます。\n\n登録料は無料です。サービス内容にご関心がございましたら、弊社の紹介ページをご覧ください。"
+    ],
+    [
+      "【広告】数量限定・型落ちモニター特価販売",
+      "中央OA機器 販売事務局",
+      "法人のお客様へ\n\n倉庫整理に伴い、旧モデルの液晶モニターを数量限定の特別価格で販売いたします。いずれも未使用品で、通常のメーカー保証が付属しています。\n\n在庫限りの販売となりますので、入替をご検討中の企業様はぜひ商品一覧をご覧ください。\n※販売促進メールです。"
+    ],
+    [
+      "【広告】オフィス収納用品の法人特価",
+      "デスク環境用品カタログ事務局",
+      "ご担当者様\n\n書類の整理に便利なキャビネット、ファイルボックス、デスクトレーを法人向け特価でご案内いたします。複数部署での一括購入にも対応しております。\n\nカタログには寸法や収納容量を掲載しています。次回の備品購入時にぜひご検討ください。\n※広告配信専用です。"
+    ],
+    [
+      "【広告】期間限定ポイント還元のお知らせ",
+      "ビジネス通販キャンペーン事務局",
+      "法人のお客様へ\n\n対象の事務用品をご購入いただくと、通常より多くの購入ポイントが付与されるキャンペーンを開催中です。対象商品は週ごとに更新されます。\n\n付与条件と有効期限はキャンペーンページに記載しております。ご購入予定がございましたらご活用ください。\n※本メールは販促目的の配信です。"
+    ]
+  ]
+];
+
 // Rare work is extra, never part of the quota or accuracy. Edit these pools freely.
 const NOTES={sales:'伝票金額をテンキーで入力 → 登録。Cで全消去、⌫で1桁戻る。',mail:'通常連絡 → 保管 ／ 確認・返信依頼 → 要対応 ／ 広告 → 削除',compare:'原本と登録データを比較。登録側の異なる数字をすべて選択 → 照合完了。',product:'商品分類と担当部署をそれぞれ選択 → 登録。',stamp:'1万円以下・本人署名あり → ハンコを押印欄へ。それ以外 → 書類を差し戻しへ。',receipt:'領収書を交通費・消耗品費・食費の該当ファイルへドラッグ。',invoice:'数量・単価を比較。一致 → 確認済み、不一致 → 要修正へ書類一式をドラッグ。',folder:'資料を記載された部署のファイルへ1枚ずつドラッグ。'};
-const MAILS=[
-[['勤務予定の共有','人事部','来月の勤務予定を共有します。'],['会議資料の送付','総務部','定例会議の資料を送付します。'],['社内連絡','総務部','事務室の利用時間をお知らせします。'],['設備点検のお知らせ','設備管理部','明日、定期点検を行います。'],['業務マニュアル更新','業務管理部','最新版を共有します。'],['議事録の共有','営業部','本日の議事録を送付します。'],['休業日のお知らせ','人事部','来月の休業日をお知らせします。'],['社内報の配布','総務部','今月号を配布します。'],['組織変更のお知らせ','人事部','新しい組織図を共有します。'],['入館証更新のお知らせ','総務部','更新日程をお知らせします。']],
-[['至急：返信依頼','営業部','本日中にご返信ください。'],['本日中の確認依頼','経理部','記載内容をご確認ください。'],['承認をお願いします','総務部','申請内容の承認をお願いします。'],['見積書の確認依頼','営業部','見積書をご確認ください。'],['提出書類の修正依頼','人事部','記載漏れを修正してください。'],['経費精算の承認依頼','経理部','精算申請の承認をお願いします。'],['在庫数の回答依頼','営業部','現在の在庫数をご回答ください。'],['日程の返信依頼','総務部','候補日をご返信ください。'],['発注内容の確認依頼','営業部','数量の確認をお願いします。'],['請求書の再提出依頼','経理部','修正版をご提出ください。']],
-[['限定セールのお知らせ','外部広告','期間限定の割引をご案内します。'],['広告配信','外部広告','新サービスのご紹介です。'],['特別キャンペーン','外部広告','今だけお得なキャンペーンです。'],['無料セミナーの広告','外部広告','無料講座への参加をご案内します。'],['新商品の広告','外部広告','新商品を発売しました。'],['クーポン配信','外部広告','限定クーポンをお届けします。'],['会員登録キャンペーン','外部広告','登録特典をご用意しました。'],['特価商品のご紹介','外部広告','数量限定で販売中です。'],['広告：オフィス用品','外部広告','法人向け特価のご案内です。'],['期間限定ポイント還元','外部広告','お得な購入特典をご案内します。']]];
 const RARE={
  sales:[['前任社員','中古品・現状渡し','800'],['夜間勤務者','引渡予定 06:00','3600'],['社員証（使用者含む）','分離不可','1980'],['','取引先：あなた','0'],['残存寿命','買取処理','420'],['人間','数量：1　返品不可','100']],
  mail:[['消耗品費の処理について','経理部','社員の購入費用については、従来どおり消耗品費として処理してください。\n購入対象者への通知は不要です。','23:48'],['本日の夜間勤務について','総務部','本日の夜間勤務者は1名です。\n他の社員を確認した場合も、勤務人数に含めないでください。','23:55'],['Re: Re: Re: Re:','','まだそこにいますか','--:--'],['付箋について','前任者','仕事のやり方は付箋に書いておきました。\n私からメールが来ても読まないでください。','23:59'],['退勤処理完了のお知らせ','勤怠管理システム','退勤処理が正常に完了しました。\n退勤者数：0名','06:00'],['送信失敗','Mail Delivery System','宛先：現在の使用者\n理由：存在しません。','00:00'],['人員補充のお知らせ','人事部','明日から新しい社員が配属されます。\n座席の変更はありません。','23:31'],['お疲れ様です','現在の使用者','まだ終わっていません。','06:01']],
@@ -34,12 +188,11 @@ function nextQuestion(id){const p=rarePlan[id];if(p&&!rareSeen.has(id)&&state[id
 
 function chooseRareIndex(id,fallback){const t=parent.jobNightFraction?.();if(!Number.isFinite(t))return fallback;const weights=RARE[id].map(a=>{const severe=/あなた|死亡|みつけた|存在しません|06:0|████|心拍|眼球/.test(JSON.stringify(a));return severe?.25+2*t:1.5-t;});let r=Math.random()*weights.reduce((a,b)=>a+b,0);return weights.findIndex(w=>(r-=w)<0);}
 
-/* js/generator.js */
 function generate(id){
  const departments=['営業部','総務部','人事部'];
  switch(id){
  case 'sales':return {number:String(rand(1000,999999)),input:''};
- case 'mail':{let a=rand(0,2),m=pick(MAILS[a]);return {a,subject:m[0],from:m[1],body:'お疲れ様です。\n'+m[2],time:'23:'+String(rand(0,59)).padStart(2,'0')};}
+ case 'mail':{let a=rand(0,2),m=pick(MAILS[a]);return {a,subject:m[0],from:m[1],body:m[2],time:'23:'+String(rand(0,59)).padStart(2,'0')};}
  case 'compare':{let rows=Array.from({length:5},()=>[rand(10,99),rand(1000,9999)]);let copy=rows.map(r=>[...r]);let keys=Array.from({length:10},(_,i)=>i);let bad=[];for(let n=rand(1,3);n--;){let k=keys.splice(rand(0,keys.length-1),1)[0];bad.push(k);copy[k>>1][k%2]+=rand(1,9);}return {rows,copy,bad,marked:[]};}
  case 'product':{let a=rand(0,2),b=rand(0,2);return {a,b,name:pick([['コピー用紙','ボールペン','ファイル'],['モニター','マウス','キーボード'],['お茶','クッキー','コーヒー']][a]),department:departments[b],answers:[-1,-1]};}
  case 'stamp':{let price=rand(1,15)*1000,signed=Math.random()>.25;return {price,signed,name:pick(['佐藤','田中','鈴木','高橋']),a:price<=10000&&signed?0:1};}
@@ -49,11 +202,9 @@ function generate(id){
  }
 }
 
-/* js/sound.js */
 let jobAudio;
 function playJobSound(kind){if(!$('sound').checked)return;try{jobAudio??=new (window.AudioContext||window.webkitAudioContext)();const c=jobAudio;c.resume().catch(()=>{});const n=Math.floor(c.sampleRate*(kind==='stamp'?.11:.14)),b=c.createBuffer(1,n,c.sampleRate),a=b.getChannelData(0);let prev=0;for(let i=0;i<n;i++){const w=Math.random()*2-1;prev=.75*prev+.25*w;a[i]=(kind==='stamp'?.65*prev+.35*Math.sin(i/c.sampleRate*2*Math.PI*95):w-prev)*Math.exp(-i/n*6);}const s=c.createBufferSource(),g=c.createGain(),f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=kind==='stamp'?650:1900+Math.random()*700;g.gain.value=kind==='stamp'?.17:.055;s.buffer=b;s.connect(f).connect(g).connect(c.destination);s.start();}catch(e){/* audio is optional */}}
 
-/* js/drag.js */
 // Pointer capture, preserved grab offset, filtered targets and cancellable animation.
 let cancelDrag=()=>{};
 function wireDrag(el,accept,allowed=null){
@@ -74,10 +225,16 @@ function wireDrag(el,accept,allowed=null){
  });
 }
 
-/* js/pc.js */
 function pcTask(id,q){let t=$('task');const btn=(label,fn)=>{let b=document.createElement('button');b.textContent=label;b.onclick=fn;return b};
  if(id==='sales'){t.innerHTML=`<div class="twocol"><div class="sheet"><small>伝票金額</small>${q.rare?`<div>${q.item}</div><small>${q.note}</small>`:""}<h1>${Number(q.number).toLocaleString()} 円</h1><div class="entry" id="entry">${q.input||'—'}</div><button id="register">登録</button></div><div class="keypad" id="keys"></div></div>`;for(let k of ['7','8','9','4','5','6','1','2','3','C','0','⌫'])$('keys').append(btn(k,()=>{q.input=k==='C'?'':k==='⌫'?q.input.slice(0,-1):(q.input+k).slice(0,6);if(q.effect==='auto-digit'&&q.input.length===4&&!q.auto){q.auto=true;q.input+='1';}$('entry').textContent=q.input||'—';}));$('register').onclick=()=>{if(q.input)finish(q.input===q.number)};}
- if(id==='mail'){t.innerHTML=`<div class="sheet"><small>受信メール</small><h2>${q.subject}</h2><div class="mail-meta">差出人：${q.from??""}　宛先：業務管理部　受信：${q.time??""}</div><div class="mail-body">${q.body??""}</div></div><div class="choices" id="choices"></div>`;['保管','要対応','削除'].forEach((v,i)=>$('choices').append(btn(v,()=>finish(i===q.a))));}
+ if(id==='mail'){
+  t.classList.add('mail-task');
+  t.innerHTML=`<div class="sheet mail-sheet"><div class="mail-heading"><small>受信メール</small><h2></h2><div class="mail-meta"><span></span><span></span><span></span></div></div><div class="mail-body" tabindex="0" aria-label="メール本文"></div></div><div class="choices" id="choices"></div>`;
+  t.querySelector('h2').textContent=q.subject;
+  const meta=t.querySelectorAll('.mail-meta span');meta[0].textContent='差出人：'+(q.from??'');meta[1].textContent='宛先：業務管理部';meta[2].textContent='受信：'+(q.time??'');
+  t.querySelector('.mail-body').textContent=q.body??'';
+  ['保管','要対応','削除'].forEach((v,i)=>$('choices').append(btn(v,()=>finish(i===q.a))));
+ }
  if(id==='compare'){t.innerHTML='<table><thead><tr><th colspan="2">原本</th><th colspan="2">登録データ</th></tr></thead><tbody id="rows"></tbody></table><button id="submit">照合完了</button>';if(q.labels){let th=document.createElement('th');th.textContent='項目';t.querySelector('thead tr').prepend(th);}q.rows.forEach((r,i)=>{let tr=document.createElement('tr');if(q.labels){let td=tr.insertCell();td.textContent=q.labels[i];}r.forEach(v=>{let td=tr.insertCell();td.textContent=v});q.copy[i].forEach((v,j)=>{let td=tr.insertCell(),k=i*2+j,b=btn(v,()=>{q.marked=q.marked.includes(k)?q.marked.filter(x=>x!==k):[...q.marked,k];b.classList.toggle('selected',q.marked.includes(k))});b.classList.toggle('selected',q.marked.includes(k));td.append(b)});$('rows').append(tr)});$('submit').onclick=()=>{if(q.effect==='revert'){if(locked||!parent.jobCanCommit(mode))return;const token=epoch;locked=true;const buttons=[...t.querySelectorAll('td button')];buttons.forEach((b,k)=>{if(q.marked.includes(k))b.textContent=q.rows[k>>1][k%2];b.classList.remove('selected');});setTimeout(()=>{if(token!==epoch||!mode)return;buttons.forEach((b,k)=>b.textContent=q.copy[k>>1][k%2]);q.marked=[];},180);setTimeout(()=>{if(token!==epoch||!mode)return;locked=false;finish(true)},550);}else finish(q.marked.length===q.bad.length&&q.bad.every(k=>q.marked.includes(k)));};}
  if(id==='product'){
   t.innerHTML=`<div class="sheet product-info"><small>商品情報</small><h2>${q.name}</h2><p>担当：${q.department}</p></div><div id="fields"></div><button id="productSubmit" type="button">登録</button><small id="productHint" class="product-hint" aria-live="polite"></small>`;
@@ -91,7 +248,6 @@ function pcTask(id,q){let t=$('task');const btn=(label,fn)=>{let b=document.crea
  }
 }
 
-/* js/paper.js */
 function paperTask(id,q){const t=$('task'),s=state[id];const zones=(labels,offset=0)=>`<div class="zones">${labels.map((v,i)=>`<div class="folder tray-${i}" data-drop="${i+offset}"><span class="stored" style="--stack:${Math.min(5,(s.bins?.[i+offset]||0))}"></span><span class="folder-label">${v}</span><small>${s.bins?.[i+offset]||0} 枚</small></div>`).join('')}</div>`;
  const commit=(v,ok,delay=100,keep=false)=>{s.bins??=[0,0,0];if(!q.rare)s.bins[Number(v)]++;finish(ok,delay,keep)};
  const stack=`<div class="paperstack"><div class="stack-sheets" style="--remaining:${Math.min(8,s.count-s.done)}"></div><small>未処理 ${s.count-s.done}</small></div>`;
@@ -101,7 +257,6 @@ function paperTask(id,q){const t=$('task'),s=state[id];const zones=(labels,offse
  if(id==='folder'){t.innerHTML=`<div class="papers" id="papers"></div>${zones(['営業部','総務部','人事部'])}`;q.cards.forEach(c=>{const el=document.createElement('div');el.className='sheet draggable filepaper';el.style.setProperty('--angle',[-6,3,-3,6][c.i]+'deg');el.innerHTML=`<small>社内資料 / ${c.i+101}</small><h3>${c.name}</h3><div class="department">${['営業部','総務部','人事部'][c.a]||''}</div>${c.body!==undefined?`<div class="rare-document">${c.body}</div>`:`<div class="printlines"></div>`}`;$('papers').append(el);wireDrag(el,v=>{q.cards=q.cards.filter(x=>x!==c);commit(v,Number(v)===c.a,90,q.cards.length>0);});});}
 }
 
-/* js/main.js */
 // Embedded job controller. One persistent instance; parent owns game lifecycle.
 let state,active='sales',started=0,locked=false,epoch=0,mode=null;
 const ids=type=>JOBS.filter(j=>j[2]===type).map(j=>j[0]);
@@ -119,14 +274,14 @@ function restore(saved){suspend();for(const id of ids('PC'))state[id]=saved?copy
 function finish(ok,delay=0,keep=false){if(locked||!mode||!parent.jobCanCommit(mode))return;let s=state[active];if(s.done>=s.count)return;locked=true;accrue();let token=epoch;const rare=!!s.q?.rare;if(!rare){s.done++;s.correct+=Number(ok);parent.jobCommitted(active,s.done,s.correct);}if(rare&&s.q.effect==='repeat-mail'&&!s.q.repeated){s.q.repeated=true;}else if(!keep||rare)s.q=null;$('status').textContent='処理済み';const next=()=>{if(token!==epoch||!mode)return;locked=false;started=performance.now();draw();};if(mode==='PC'){
  const task=$('task');task.classList.add('pc-processed');task.querySelectorAll('button').forEach(b=>b.disabled=true);const notice=document.createElement('div');notice.className='pc-confirm';notice.setAttribute('role','status');notice.textContent=`✓ 処理完了　${s.done} / ${s.count} 件`;task.append(notice);$('bar').textContent=`${JOBS.find(j=>j[0]===active)[1]}　残り ${s.count-s.done} 件`;$('status').textContent='処理済み — 次の業務へ';setTimeout(next,PC_FEEDBACK_MS);
  }else if(delay)setTimeout(next,delay);else next();}
-function draw(){if(!mode)return;let s=state[active],job=JOBS.find(j=>j[0]===active);$('menu').innerHTML='';$('menu').hidden=mode!=='PC';if(mode==='PC')JOBS.filter(j=>j[2]===mode).forEach(([id,name])=>{let b=document.createElement('button');b.className=id===active?'selected':'';b.textContent=`${name} ${state[id].done}/${state[id].count}`;b.onclick=()=>select(id);$('menu').append(b)});document.body.classList.toggle('pc-gesture',mode==='PC');$('workspace').className=mode==='PC'?'pc':'paper';$('bar').textContent=`${job[1]}　残り ${s.count-s.done} 件`;$('status').textContent='';$('task').classList.remove('pc-processed');$('task').innerHTML='';if(s.done>=s.count){$('task').innerHTML='<div class="complete"><h2>業務完了</h2><p>別の業務を選択してください。</p></div>';started=0;}else{if(!s.q)s.q=nextQuestion(active);if(active==='folder'&&s.q.cards.length>s.count-s.done)s.q.cards=s.q.cards.slice(0,s.count-s.done);(mode==='PC'?pcTask:paperTask)(active,s.q);const note=document.createElement('aside');note.className='job-note';note.textContent=NOTES[active];$('task').prepend(note);}}
+function draw(){if(!mode)return;let s=state[active],job=JOBS.find(j=>j[0]===active);$('menu').innerHTML='';$('menu').hidden=mode!=='PC';if(mode==='PC')JOBS.filter(j=>j[2]===mode).forEach(([id,name])=>{let b=document.createElement('button');b.className=id===active?'selected':'';b.textContent=`${name} ${state[id].done}/${state[id].count}`;b.onclick=()=>select(id);$('menu').append(b)});document.body.classList.toggle('pc-gesture',mode==='PC');$('workspace').className=mode==='PC'?'pc':'paper';$('bar').textContent=`${job[1]}　残り ${s.count-s.done} 件`;$('status').textContent='';$('task').classList.remove('pc-processed','mail-task');$('task').innerHTML='';if(s.done>=s.count){$('task').innerHTML='<div class="complete"><h2>業務完了</h2><p>別の業務を選択してください。</p></div>';started=0;}else{if(!s.q)s.q=nextQuestion(active);if(active==='folder'&&s.q.cards.length>s.count-s.done)s.q.cards=s.q.cards.slice(0,s.count-s.done);(mode==='PC'?pcTask:paperTask)(active,s.q);const note=document.createElement('aside');note.className='job-note';note.textContent=NOTES[active];$('task').prepend(note);}}
 function extendCounts(pc,paper){for(const [type,counts] of [["PC",pc],["書類",paper]])ids(type).forEach((id,i)=>state[id].count=counts[i]);if(mode&&!locked)draw();}
 window.jobAPI={extendCounts,configure,show,suspend,snapshot,restore,setSound:on=>$('sound').checked=on,setSaving:on=>{saving=on;if(mode==='PC'){if(on){accrue();epoch++;cancelDrag();locked=true;}else{locked=false;started=performance.now();draw();}}applySaving();}};
 window.addEventListener('blur',()=>cancelDrag());
 
 // PCタップとフリックを区別。書類ドラッグには一切介入しない。
 let flickStart=null, suppressFlickClick=false;
-document.addEventListener('pointerdown',e=>{suppressFlickClick=false;flickStart=(mode==='PC'||(mode==='書類'&&!e.target.closest('[data-draggable],button,input,select,textarea')))&&e.isPrimary&&e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;},true);
+document.addEventListener('pointerdown',e=>{suppressFlickClick=false;flickStart=(mode==='PC'&&!e.target.closest('.mail-body')||(mode==='書類'&&!e.target.closest('[data-draggable],button,input,select,textarea')))&&e.isPrimary&&e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;},true);
 document.addEventListener('pointerup',e=>{const s=flickStart;flickStart=null;if(!s||s.id!==e.pointerId||!mode)return;if(parent.jobFlick(e.clientX-s.x,e.clientY-s.y)){suppressFlickClick=true;e.preventDefault();}},true);
 document.addEventListener('pointercancel',()=>{flickStart=null;},true);
 document.addEventListener('click',e=>{if(suppressFlickClick){suppressFlickClick=false;e.preventDefault();e.stopImmediatePropagation();}},true);

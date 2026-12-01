@@ -1,4 +1,3 @@
-/* js/assets.js */
 // Original image keys; paths relative to index.html.
 const A = {
     "left_normal": "assets/desk/left_normal.webp",
@@ -48,7 +47,6 @@ const A = {
     "patrol_attack_hit_dark": "assets/encounters/patrol_attack_hit_dark.jpg"
 };
 
-/* js/config.js */
 // Prototype settings (unchanged from v0.11).
 const config = {
     // 飲食・眠気（coffee/food は現行の固定配置数の参考値）
@@ -68,13 +66,14 @@ const config = {
         {min:75,interval:[8000,18000],duration:[600,1000],shade:.35},
         {min:90,interval:[3000,8000],duration:[1000,1600],shade:.55},
     ],
-    // 看守：実時間の残り割合、再出現間隔・滞在時間（ms）
+    // 看守：共通接近値の段階、再出現間隔・滞在時間（ms）
+    audit:{correctRelief:1,errorCost:3,warning:15,threshold:30,penalty:5,finalWarning:75,timeStart:4/6},
     wardenBands:[
-        {at:4/6,interval:[70000,100000],stay:[2000,2500]},
-        {at:4.5/6,interval:[45000,65000],stay:[1500,2000]},
-        {at:5/6,interval:[25000,40000],stay:[1000,1400]},
-        {at:5.5/6,interval:[12000,20000],stay:[600,900]},
-        {at:5.75/6,interval:[4000,8000],stay:[250,500]},
+        {min:0,interval:[70000,100000],stay:[2000,2500]},
+        {min:20,interval:[45000,65000],stay:[1500,2000]},
+        {min:40,interval:[25000,40000],stay:[1000,1400]},
+        {min:60,interval:[12000,20000],stay:[600,900]},
+        {min:80,interval:[4000,8000],stay:[250,500]},
     ],
     // 業務
     counts: [14, 14, 8, 12],
@@ -87,7 +86,8 @@ const config = {
     stopMs: 2200,
     peekMs: 1400,
     // 実際の接近・襲撃
-    arrivalMs: 6500,
+    arrivalMs: 3500,
+    ambientCaptionMs: 2200,
     encounterPassMs: 1100,
     encounterHoldMs: 2200,
     scarePreMinMs: 750,
@@ -105,7 +105,6 @@ const pcNames = ['売上データ入力', 'メール確認', 'データ照合', 
 
 const initialPCCounts=Object.freeze([...config.pcCounts]), initialPaperCounts=Object.freeze([...config.counts]);
 
-/* js/state.js */
 const $ = s => document.getElementById(s);
 let view = 'pc', dark = false, labels = false, used = new Set(), remain = [...config.counts], sleep = config.initialSleep, foodUntil = 0, selected = -1, toastTimer, gesture = null;
 
@@ -119,13 +118,17 @@ let monitorOn = true, pcZoomed = false, pcRemain = [...config.pcCounts], pcSaved
 let powerOut = false, prePower = null;
 let encounter = null, encounterTimer = null, defeated = false, riseFrame = null;
 
-/* js/desk.js */
 function notify(t) {
     $('toast').textContent = t;
-    $('jobAlert').textContent = t;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { $('toast').textContent = ''; $('jobAlert').textContent = ''; }, 2200);
+    toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 2200);
 }
+// Ambient sound captions are independent of system notifications and layout.
+let ambientCaptionTimer;
+function clearAmbientCaption(){clearTimeout(ambientCaptionTimer);$('ambientCaption').textContent='';}
+function ambientCaption(t){clearAmbientCaption();if(!$('ambientCaptionSetting').checked)return;$('ambientCaption').textContent=t;ambientCaptionTimer=setTimeout(clearAmbientCaption,config.ambientCaptionMs);}
+try{const saved=localStorage.getItem('overtime.ambientCaption');if(saved!==null)$('ambientCaptionSetting').checked=saved==='1';}catch(_){}
+$('ambientCaptionSetting').onchange=()=>{clearAmbientCaption();try{localStorage.setItem('overtime.ambientCaption',$('ambientCaptionSetting').checked?'1':'0');}catch(_){}};
 function item(key, label, x, y, w, h, fn, id) {
     let b = document.createElement('button');
     b.className = 'item';
@@ -192,7 +195,6 @@ function render() {
     stats();
 }
 
-/* js/food.js */
 let eating=null, coffeeUsed=0, foodUsed=0, foodDetail=null;
 function inspectFood(k){
     if(!gameActive()||eating||checkoutTimer||defeated||view!=='left')return;
@@ -221,7 +223,6 @@ function consume(k) {
 function updateEating(now){if(!eating)return; const p=Math.min(1,(now-eating.start)/eating.duration);$('eatProgress').value=p; if(p<1)return;const k=eating.kind;cancelEating();if(k==='coffee'){sleep=Math.max(0,sleep-config.coffeeEffect);resetSleepEffects();}else foodUntil=Date.now()+config.foodDuration*1000;notify(k==='coffee'?'コーヒーを飲んだ':'食事完了');render();}
 function cancelEating(){eating=null;$('eatPanel').hidden=true;closeFood();}
 
-/* js/sleep-effects.js */
 // Visual-only fatigue. Never changes lighting, input, or monster safety checks.
 let sleepBlinkAt=0,sleepBlinkEnd=0,sleepBand=-1;
 function fatigueBand(value){return config.fatigueBands.map(b=>value>=b.min).lastIndexOf(true);}
@@ -237,7 +238,6 @@ function updateSleepEffects(now){
 function randomBetween(range){return range[0]+Math.random()*(range[1]-range[0]);}
 $('sleepGaugeSetting').onchange=()=>stats();
 
-/* js/job-bridge.js */
 // UI bridge: iframe isolates mini-game CSS and pointer gestures from desk navigation.
 const pcJobIds=['sales','mail','compare','product'];
 const paperJobIds=['stamp','receipt','invoice','folder'];
@@ -248,14 +248,13 @@ function resetJobs(){config.pcCounts=[...initialPCCounts];config.counts=[...init
 function syncJobPane(){const mode=!defeated&&!powerOut&&view==='pc'&&pcZoomed&&monitorOn?'PC':!defeated&&view==='right'&&selected>=0?'書類':null;const key=mode==='書類'?paperJobIds[selected]:null;const api=jobApi();$('jobPane').hidden=!mode;$('jobPane').dataset.mode=mode||'';$('jobPane').classList.toggle('paper-dark',mode==='書類'&&dark);$('jobPane').style.setProperty('--paper-brightness',powerOut?config.outagePaperBrightness:config.darkPaperBrightness);$('pcBack').hidden=mode!=='PC';$('inboxButton').hidden=mode!=='PC';if(mode!=='PC')window.closeInbox?.();$('close').hidden=mode!=='書類';$('pcSave').hidden=mode!=='PC';$('pcStatus').hidden=mode!=='PC';$('jobtitle').textContent=mode==='PC'?'社内業務管理システム':mode==='書類'?jobs[selected][1]:'';if(mode!==jobMode||key!==jobKey){if(api){if(mode)api.show(mode,key||(mode==='PC'?pcTab:null));else api.suspend();}jobMode=mode;jobKey=key;}if(mode==='PC')$('jobPane').style.setProperty('--popup-top',$('jobPane').querySelector('.job-toolbar').offsetHeight+'px');if(api)api.setSound($('jobSound').checked);}
 window.jobCanCommit=mode=>gameActive()&&!window.wardenIsActive?.()&&jobReady&&!defeated&&!checkoutTimer&&(mode==='PC'?!powerOut&&view==='pc'&&pcZoomed&&monitorOn&&!saveTimer&&!window.popupIsBlocked?.()&&!window.inboxIsOpen?.():mode==='書類'&&view==='right'&&selected>=0);
 window.jobTabChanged=id=>{if(pcJobIds.includes(id))pcTab=id;};
-window.jobCommitted=(id,done,correct)=>{const i=pcJobIds.indexOf(id),j=paperJobIds.indexOf(id);if(i>=0&&window.jobCanCommit('PC')){pcTab=id;pcRemain[i]=config.pcCounts[i]-done;pcCorrect[i]=correct;drawPC();syncPC();}else if(j===selected&&j>=0&&window.jobCanCommit('書類')){remain[j]=config.counts[j]-done;paperCorrect[j]=correct;render();}stats();window.jobProgress?.();window.checkAdditional?.();};
+window.jobCommitted=(id,done,correct)=>{const i=pcJobIds.indexOf(id),j=paperJobIds.indexOf(id);if(i>=0&&window.jobCanCommit('PC')){if(done===config.pcCounts[i]-pcRemain[i]+1)window.recordAudit?.(correct>pcCorrect[i]);pcTab=id;pcRemain[i]=config.pcCounts[i]-done;pcCorrect[i]=correct;drawPC();syncPC();}else if(j===selected&&j>=0&&window.jobCanCommit('書類')){if(done===config.counts[j]-remain[j]+1)window.recordAudit?.(correct>paperCorrect[j]);remain[j]=config.counts[j]-done;paperCorrect[j]=correct;render();}stats();window.jobProgress?.();window.checkAdditional?.();};
 $('jobFrame').addEventListener('load',()=>{jobReady=!!$('jobFrame').contentWindow.jobAPI;if(!jobReady)return;resetJobs();syncJobPane();});
 $('jobSound').onchange=()=>jobApi()?.setSound($('jobSound').checked);
 function rollbackJobs(){jobApi()?.restore(savedJobs);pcCorrect=[...savedCorrect];jobMode=null;jobKey=null;jobApi()?.setSaving(false);}
 
 window.addEventListener('DOMContentLoaded',()=>{$('jobFrame').src='jobs/index.html'+(new URLSearchParams(location.search).get('rare')==='1'?'?rare=1':'');});
 
-/* js/paperwork.js */
 function openJob(i) {
     if (!gameActive() || eating || defeated) {return;}
     if (!remain[i]) {notify('この業務は完了済み');return;}
@@ -264,7 +263,6 @@ function openJob(i) {
 }
 function closeJob(){selected=-1;syncJobPane();}
 
-/* js/navigation.js */
 function cameraAvailable() {
     return monitorOn && !powerOut;
 }
@@ -330,7 +328,7 @@ $('reset').onclick = () => {
     powerOut = false; prePower = null; view = 'pc'; lastDesk = 'pc';
     resetJobs();
     remain=[...config.counts];
-    window.resetInbox?.();
+    window.resetInbox?.();window.resetAudit?.();
     resetPC();
     closeJob();
     render();
@@ -366,7 +364,6 @@ toolbar.addEventListener('pointerup',e=>{const s=toolbarFlick;toolbarFlick=null;
 toolbar.addEventListener('pointercancel',()=>{toolbarFlick=null;},true);
 toolbar.addEventListener('click',e=>{if(toolbarSuppress){toolbarSuppress=false;e.preventDefault();e.stopImmediatePropagation();}},true);
 
-/* js/under-desk.js */
 function isUnder() {
     return view === 'look' || view === 'hide';
 }
@@ -448,7 +445,6 @@ $('clearEvent').onclick = () => {
     blink(render);
 };
 
-/* js/pc.js */
 function dirtyPC() {
     return pcRemain.some((n, i) => n !== pcSaved[i]);
 }
@@ -554,7 +550,6 @@ $('remoteOff').onclick = () => {
     $('remoteUI').hidden = true;
 };
 
-/* js/encounters.js */
 // Shared encounter state: independent of the currently visible screen.
 const risePreload = Object.keys(A).filter(k => k.startsWith('light_rise_') || k.startsWith('light_peek_') || k.startsWith('patrol_attack_')).map(k => {
     const img = new Image();
@@ -597,7 +592,7 @@ window.cameraArrival = function (type, side) {
     encountersSeen++;
     encounter = { type, side, stage: 'approach' };
     eventType = type;
-    notify((side === -1 ? '左' : '右') + '入口から足音がする…');
+    ambientCaption((side === -1 ? '左' : '右') + 'の入口から足音が聞こえる……');
     encounterTimer = setTimeout(resolveArrival, config.arrivalMs);
     return true;
 };
@@ -656,7 +651,7 @@ function endPass() {
         blink(render);
     else
         render();
-    notify('怪異が通り過ぎた');
+    ambientCaption('足音が遠ざかっていく……');
 }
 function loseEncounter(t) {
     if (defeated)
@@ -693,7 +688,6 @@ setInterval(() => {
     }
 }, 100);
 
-/* js/camera-bridge.js */
 $('retry').onclick = () => $('reset').click();
 window.cameraPower = function (out) {
     if (out === powerOut)
@@ -788,7 +782,6 @@ $('cameraFrame').src = 'camera/index.html';
 // Brief dimming only, without changing the actual power or lighting state.
 window.cameraFlicker=on=>{const stage=$('stage');stage.classList.toggle('breaker-flicker',!!on&&!dark&&!powerOut);};
 
-/* js/night.js */
 // Game lifecycle: real elapsed time, independent of camera and job views.
 let nightState='title', elapsed=0, lastTick=0, checkoutTimer=null, outages=0,lostWork=0,encountersSeen=0,encountersAvoided=0;
 const gameActive=()=>nightState==='playing';
@@ -802,62 +795,80 @@ function sleepGain(dt,dim,food){return dt/1000*config.sleepPerSecond*(dim?config
 function clockText(){const m=Math.min(360,Math.floor(elapsed/config.nightMs*360));return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');}
 function cancelCheckout(){clearTimeout(checkoutTimer);checkoutTimer=null;window.hideCheckout?.();jobApi()?.setSaving(false);updateCheckout();}
 function updateCheckout(){const b=$('checkout');b.hidden=remaining()!==0||!gameActive()||(typeof jobMode!=='undefined'&&jobMode!=='PC');b.disabled=!!checkoutTimer||!!saveTimer||dirtyPC()||!monitorOn||powerOut||window.popupIsBlocked?.();b.textContent=checkoutTimer?'送信中…':dirtyPC()?'保存後に退勤申請':'退勤申請';}
-function freezeNight(){window.cameraFlicker?.(false);nightState='ending';window.popupResetNight?.();resetSleepEffects();window.wardenReset?.();cancelEating();cancelCheckout();clearTimeout(saveTimer);saveTimer=null;clearTimeout(blinkTimer);clearTimeout(eventTimer);try{$('cameraFrame').contentWindow.pausePatrol();}catch(_){};closePC();closeJob();$('app').inert=true;}
+function freezeNight(){clearAmbientCaption();window.cameraFlicker?.(false);nightState='ending';window.popupResetNight?.();resetSleepEffects();window.wardenReset?.();cancelEating();cancelCheckout();clearTimeout(saveTimer);saveTimer=null;clearTimeout(blinkTimer);clearTimeout(eventTimer);try{$('cameraFrame').contentWindow.pausePatrol();}catch(_){};closePC();closeJob();$('app').inert=true;}
 let deathTimers=[];
 function deathAfter(ms,fn){deathTimers.push(setTimeout(fn,ms));}
 function resetDeathPresentation(){deathTimers.forEach(clearTimeout);deathTimers=[];const o=$('deathOverlay');o.hidden=true;o.className='';$('deathImage').removeAttribute('src');$('resultScreen').classList.remove('deathReveal');$('rejoin').disabled=$('returnTitle').disabled=false;}
 function deathBlack(reason){const o=$('deathOverlay');o.className='black';deathAfter(config.deathBlackMs,()=>showResult(reason));}
 function playDeathScare(reason,pre,hit){const o=$('deathOverlay'),img=$('deathImage');o.className='pre';img.src=pre;o.hidden=false;const min=reason==='light'?config.lightScarePreMinMs:config.scarePreMinMs,max=reason==='light'?config.lightScarePreMaxMs:config.scarePreMaxMs;const delay=min+Math.random()*(max-min);deathAfter(delay,()=>{img.src=hit;o.className='hit';deathAfter(config.scareHitMs,()=>deathBlack(reason));});}
-function endNight(reason){if(!gameActive())return;defeated=true;clearTimeout(encounterTimer);freezeNight();if(reason==='sleep'){const o=$('deathOverlay');o.style.setProperty('--sleep-close',config.sleepCloseMs+'ms');o.className='sleepClose';o.hidden=false;deathAfter(config.sleepCloseMs,()=>deathBlack(reason));}else if(reason==='timeout'&&window.wardenDeath){window.wardenDeath();}else showResult(reason);}
+function endNight(reason){if(!gameActive())return;defeated=true;clearTimeout(encounterTimer);freezeNight();if(reason==='sleep'){const o=$('deathOverlay');o.style.setProperty('--sleep-close',config.sleepCloseMs+'ms');o.className='sleepClose';o.hidden=false;deathAfter(config.sleepCloseMs,()=>deathBlack(reason));}else if((reason==='timeout'||reason==='audit')&&window.wardenDeath){window.wardenDeath(reason);}else showResult(reason);}
 function revealResult(reason){const screen=$('resultScreen');$('deathOverlay').hidden=true;const death=reason!=='clear';screen.classList.toggle('deathReveal',death);if(!death)return;screen.style.setProperty('--death-fade',config.deathFadeMs+'ms');screen.style.setProperty('--death-heading',config.deathHeadingMs+'ms');screen.style.setProperty('--death-details',config.deathDetailsMs+'ms');$('rejoin').disabled=$('returnTitle').disabled=true;deathAfter(config.deathFadeMs+config.deathHeadingMs+config.deathDetailsMs,()=>{$('rejoin').disabled=$('returnTitle').disabled=false;});}
-function showResult(reason){nightState='result';$('resultScreen').hidden=false;$('titleScreen').hidden=true;const success=reason==='clear';const done=totalJobs()-remaining(),correct=[...pcCorrect,...paperCorrect].reduce((a,b)=>a+b,0),accuracy=done?100*correct/done:0;const speed=Math.round(config.speedPay*(1-elapsed/config.nightMs)),quality=Math.round(config.qualityPay*accuracy/100),mistakes=Math.round((100-accuracy)*config.errorCostPerPercent),drink=coffeeUsed*config.coffeeCost,meal=foodUsed*config.foodCost,pay=Math.max(0,config.basePay+speed+quality-mistakes-drink-meal);const yen=n=>'¥'+n.toLocaleString('ja-JP');const row=(a,b)=>`<div class="record"><span>${a}</span><b>${b}</b></div>`;const details=row('勤務終了',clockText())+row('業務処理',`${done} / ${totalJobs()}件`)+row('正確率',accuracy.toFixed(1)+'%')+row('停電 / 消失業務',`${outages}回 / ${lostWork}件`)+row('怪異遭遇 / 回避',`${encountersSeen} / ${encountersAvoided}回`);$('resultBody').innerHTML=success?`<article class="payslip"><small>人事労務管理部　社員番号 000184</small><h2>時間外勤務給与明細</h2><div class="stampMark">退勤許可</div><h3>支給</h3>${row('業務完了報酬',yen(config.basePay))}${row('早期退勤手当',yen(speed))}${row('業務精度手当',yen(quality))}<h3>控除</h3>${row('誤処理控除','−'+yen(mistakes))}${row('社内飲料費 '+coffeeUsed+'点','−'+yen(drink))}${row('社内食事費 '+foodUsed+'点','−'+yen(meal))}<h3>差引支給額</h3><div class="payTotal">${yen(pay)} <small>評価 ${pay>=14000?'S':pay>=12000?'A':pay>=10000?'B':pay>=8000?'C':'D'}</small></div>${details}<p>本日もお疲れ様でした。明日も通常どおり出勤してください。</p></article>`:`<article class="deathReport"><div class="employeeCard"><header>社員証　 EMPLOYEE ID</header><div class="idContent"><div class="photo"><svg viewBox="0 0 100 120" aria-label="顔写真は塗りつぶされています"><rect width="100" height="120" fill="#737d76"/>${'<g stroke="#211e1c" stroke-linecap="round" fill="none"><path d="M5 5L30 41L64 79L95 115M96 5L71 38L33 80L4 115" stroke-width="17"/><path d="M4 17L93 104M13 2L98 91M91 16L2 103M99 26L12 116M20 33L82 81L16 79L85 29L31 96L78 101L8 52L91 65" stroke-width="10"/></g>'}</svg></div><div>社員番号<br><strong>000184</strong><hr>所属　業務管理部<hr>勤務資格　${'無効'}<div class="stampMark">${'登録抹消'}</div></div></div></div><h2>${reason==='timeout'?'規定勤務時間超過':'勤務継続不能'}</h2>${row('処理区分',({patrol:'所在確認不能',light:'勤務継続不能',sleep:'勤務中の意識消失',timeout:'退勤記録なし'})[reason]||reason)}${details}<p>${reason==='timeout'?'規定の勤務時間を超過しました。欠員が発生しました。':'欠員が発生しました。後任社員の手配を開始します。'}</p></article>`;revealResult(reason);}
-function startNight(){if(!jobReady||!$('cameraFrame').contentWindow.startNight){$('startStatus').textContent='業務システムを読み込み中です。';return;}resetDeathPresentation();window.wardenReset?.();$('app').inert=false;$('resultScreen').hidden=true;$('reset').click();elapsed=0;peakWork=0;outages=lostWork=encountersSeen=encountersAvoided=coffeeUsed=foodUsed=0;cancelEating();nightState='playing';lastTick=performance.now();$('titleScreen').hidden=true;$('cameraFrame').contentWindow.startNight($('breakerMode').value);render();}
+function showResult(reason){nightState='result';$('resultScreen').hidden=false;$('titleScreen').hidden=true;const success=reason==='clear';const done=totalJobs()-remaining(),correct=[...pcCorrect,...paperCorrect].reduce((a,b)=>a+b,0),accuracy=done?100*correct/done:0;const speed=Math.round(config.speedPay*(1-elapsed/config.nightMs)),quality=Math.round(config.qualityPay*accuracy/100),mistakes=Math.round((100-accuracy)*config.errorCostPerPercent),drink=coffeeUsed*config.coffeeCost,meal=foodUsed*config.foodCost,pay=Math.max(0,config.basePay+speed+quality-mistakes-drink-meal);const yen=n=>'¥'+n.toLocaleString('ja-JP');const row=(a,b)=>`<div class="record"><span>${a}</span><b>${b}</b></div>`;const details=row('勤務終了',clockText())+row('業務処理',`${done} / ${totalJobs()}件`)+row('正確率',accuracy.toFixed(1)+'%')+row('停電 / 消失業務',`${outages}回 / ${lostWork}件`)+row('怪異遭遇 / 回避',`${encountersSeen} / ${encountersAvoided}回`);$('resultBody').innerHTML=success?`<article class="payslip"><small>人事労務管理部　社員番号 000184</small><h2>時間外勤務給与明細</h2><div class="stampMark">退勤許可</div><h3>支給</h3>${row('業務完了報酬',yen(config.basePay))}${row('早期退勤手当',yen(speed))}${row('業務精度手当',yen(quality))}<h3>控除</h3>${row('誤処理控除','−'+yen(mistakes))}${row('社内飲料費 '+coffeeUsed+'点','−'+yen(drink))}${row('社内食事費 '+foodUsed+'点','−'+yen(meal))}<h3>差引支給額</h3><div class="payTotal">${yen(pay)} <small>評価 ${pay>=14000?'S':pay>=12000?'A':pay>=10000?'B':pay>=8000?'C':'D'}</small></div>${details}<p>本日もお疲れ様でした。明日も通常どおり出勤してください。</p></article>`:`<article class="deathReport"><div class="employeeCard"><header>社員証　 EMPLOYEE ID</header><div class="idContent"><div class="photo"><svg viewBox="0 0 100 120" aria-label="顔写真は塗りつぶされています"><rect width="100" height="120" fill="#737d76"/>${'<g stroke="#211e1c" stroke-linecap="round" fill="none"><path d="M5 5L30 41L64 79L95 115M96 5L71 38L33 80L4 115" stroke-width="17"/><path d="M4 17L93 104M13 2L98 91M91 16L2 103M99 26L12 116M20 33L82 81L16 79L85 29L31 96L78 101L8 52L91 65" stroke-width="10"/></g>'}</svg></div><div>社員番号<br><strong>000184</strong><hr>所属　業務管理部<hr>勤務資格　${'無効'}<div class="stampMark">${'登録抹消'}</div></div></div></div><h2>${reason==='timeout'?'規定勤務時間超過':reason==='audit'?'業務監査による処分':'勤務継続不能'}</h2>${row('処理区分',({patrol:'所在確認不能',light:'勤務継続不能',sleep:'勤務中の意識消失',timeout:'退勤記録なし',audit:'勤務資格取消'})[reason]||reason)}${details}<p>${reason==='timeout'?'規定の勤務時間を超過しました。欠員が発生しました。':'欠員が発生しました。後任社員の手配を開始します。'}</p></article>`;revealResult(reason);}
+function startNight(){clearAmbientCaption();if(!jobReady||!$('cameraFrame').contentWindow.startNight){$('startStatus').textContent='業務システムを読み込み中です。';return;}resetDeathPresentation();window.wardenReset?.();$('app').inert=false;$('resultScreen').hidden=true;$('reset').click();elapsed=0;peakWork=0;outages=lostWork=encountersSeen=encountersAvoided=coffeeUsed=foodUsed=0;cancelEating();nightState='playing';lastTick=performance.now();$('titleScreen').hidden=true;$('cameraFrame').contentWindow.startNight($('breakerMode').value);render();}
 $('startNight').onclick=startNight;$('rejoin').onclick=startNight;$('returnTitle').onclick=()=>{resetDeathPresentation();$('resultScreen').hidden=true;$('titleScreen').hidden=false;nightState='title';};
-$('checkout').onclick=()=>{if(!gameActive()||remaining()||dirtyPC()||saveTimer||powerOut||!monitorOn||checkoutTimer||window.popupIsBlocked?.())return;jobApi()?.setSaving(true);window.beginCheckout?.();checkoutTimer=setTimeout(()=>{checkoutTimer=null;if(gameActive()&&!remaining()&&!dirtyPC()&&!powerOut&&monitorOn&&view==='pc'&&pcZoomed){if(elapsed+Math.max(0,performance.now()-lastTick)>=config.nightMs){endNight('timeout');return;}freezeNight();if(window.clearPresentation)window.clearPresentation();else showResult('clear');}else cancelCheckout();},config.checkoutMs);updateCheckout();};
-setInterval(()=>{if(!gameActive())return;const now=performance.now(),dt=Math.max(0,now-lastTick);lastTick=now;elapsed=Math.min(config.nightMs,elapsed+dt);sleep=Math.min(100,sleep+sleepGain(dt,dark||powerOut,Date.now()<foodUntil));if(elapsed>=config.nightMs){endNight('timeout');return;}if(sleep>=100){endNight('sleep');return;}window.wardenTick?.();window.inboxTick?.();window.checkoutTick?.();window.popupUpdate?.(dt);updateEating(now);updateSleepEffects(now);stats();},100);
+$('checkout').onclick=()=>{if(!gameActive()||remaining()||dirtyPC()||saveTimer||powerOut||!monitorOn||checkoutTimer||window.popupIsBlocked?.())return;jobApi()?.setSaving(true);window.beginCheckout?.();checkoutTimer=setTimeout(()=>{checkoutTimer=null;if(gameActive()&&!remaining()&&!dirtyPC()&&!powerOut&&monitorOn&&view==='pc'&&pcZoomed){const effective=elapsed+Math.max(0,performance.now()-lastTick);const reason=window.wardenDeathReason?.(effective)||(effective>=config.nightMs?'timeout':null);if(reason){endNight(reason);return;}freezeNight();if(window.clearPresentation)window.clearPresentation();else showResult('clear');}else cancelCheckout();},config.checkoutMs);updateCheckout();};
+setInterval(()=>{if(!gameActive())return;const now=performance.now(),dt=Math.max(0,now-lastTick);lastTick=now;elapsed=Math.min(config.nightMs,elapsed+dt);sleep=Math.min(100,sleep+sleepGain(dt,dark||powerOut,Date.now()<foodUntil));const reason=window.wardenDeathReason?.()||(elapsed>=config.nightMs?'timeout':null);if(reason){endNight(reason);return;}if(sleep>=100){endNight('sleep');return;}window.wardenTick?.();window.inboxTick?.();window.checkoutTick?.();window.popupUpdate?.(dt);updateEating(now);updateSleepEffects(now);stats();},100);
 $('cameraBlack').addEventListener('pointerdown',e=>gesture=[e.clientX,e.clientY]);$('cameraBlack').addEventListener('pointerup',e=>{if(gesture&&gesture[1]-e.clientY>35)change('pc');gesture=null;});
 
-/* js/warden.js */
+// Quality violations survive PC rollback. Only a new shift resets the record.
+let violationValue=0,wardenPenalty=0,auditNotices=new Set();
+function resetAudit(){violationValue=0;wardenPenalty=0;auditNotices.clear();}
+window.resetAudit=resetAudit;
+function auditMail(key,subject,body){if(auditNotices.has(key))return;auditNotices.add(key);mailReceive('業務監査部',subject,body);}
+function recordAudit(correct){
+    const a=config.audit;
+    violationValue=Math.max(0,violationValue+(correct?-a.correctRelief:a.errorCost));
+    if(correct)return;
+    if(violationValue>=a.warning)auditMail('warning','業務品質に関する注意喚起','お疲れ様です。\n\n現在処理されている業務について、通常よりも多くの誤処理が確認されています。\n\n業務の早期完了よりも、正確な処理を優先してください。\n\n引き続き業務品質に問題が確認された場合、所定の監査を実施いたします。\n\nご理解とご協力をお願いいたします。');
+    if(violationValue>=a.threshold){
+        auditMail('audit','監査担当者の派遣について','業務品質の改善が確認できませんでした。\n\nこれに伴い、監査担当者を派遣いたします。\n\n担当者が到着するまで、現在の業務を継続してください。\n\nなお、監査を拒否することはできません。');
+        wardenPenalty=Math.min(100,wardenPenalty+a.penalty);
+        if(wardenPenalty>=a.finalWarning)auditMail('final','勤務資格に関する最終通知','監査は最終段階に移行しました。\n\nこれ以上の業務違反は認められません。\n\n正確に業務を継続してください。\n\n担当者は既に到着しております。');
+    }
+}
+window.recordAudit=recordAudit;
+function wardenTimeValue(ms){const start=config.nightMs*config.audit.timeStart;return ms<start?0:Math.min(100,Math.max(1,(ms-start)/(config.nightMs-start)*100));}
+window.wardenValue=(ms=elapsed)=>Math.min(100,wardenTimeValue(ms)+wardenPenalty);
+window.wardenDeathReason=(ms=elapsed)=>window.wardenValue(ms)>=100?(ms>=config.nightMs?'timeout':'audit'):null;
+
 // Deadline apparition. Separate from fatigue and the three CCTV agents.
-let wardenActive=false,wardenNext=Infinity,wardenBand=-1,wardenVisits=0,wardenTimers=[],wardenOwnsInput=false;
+let wardenActive=false,wardenNext=Infinity,wardenBand=-1,wardenTimers=[],wardenOwnsInput=false;
 const wardenRange=range=>range[0]+Math.random()*(range[1]-range[0]);
 function wardenAfter(ms,fn){wardenTimers.push(setTimeout(fn,ms));}
 function wardenClearTimers(){wardenTimers.forEach(clearTimeout);wardenTimers=[];}
 function wardenRelease(){wardenClearTimers();wardenActive=false;$('wardenOverlay').hidden=true;$('wardenOverlay').className='';if(wardenOwnsInput&&gameActive())$('app').inert=false;wardenOwnsInput=false;}
-window.wardenReset=()=>{wardenRelease();wardenBand=-1;wardenNext=Infinity;wardenVisits=0;};
+window.wardenReset=()=>{wardenRelease();wardenBand=-1;wardenNext=Infinity;};
 window.wardenIsActive=()=>wardenActive;
 function wardenPose(height,top){const s=$('wardenFigure').style;s.setProperty('--warden-height',height+'%');s.setProperty('--warden-top',top+'%');}
 function wardenShow(cls){const o=$('wardenOverlay');o.hidden=false;o.className=cls;}
 function wardenVisit(stay){
     wardenActive=true;wardenOwnsInput=!$('app').inert;$('app').inert=true;gesture=null;
     // A fixed vanishing point, feet advance down the floor as the figure grows.
-    const progress=Math.max(0,Math.min(1,(elapsed/config.nightMs-4/6)/(1/3)));
-    const closeness=Math.min(.995,Math.max(progress*.87,1-Math.pow(.87,wardenVisits)));
-    const h=11+108*Math.pow(closeness,1.65);wardenVisits++;
+    const closeness=[0,.24,.47,.72,.98][wardenBand];
+    const h=11+108*Math.pow(closeness,1.65);
     wardenPose(h,43-24*Math.pow(closeness,1.25));
     wardenShow('closing');
     wardenAfter(180,()=>{wardenShow('opening');wardenAfter(150,()=>{wardenShow('hall');wardenAfter(stay,()=>{wardenShow('hallClosing');wardenAfter(140,()=>{wardenShow('returning');wardenAfter(140,wardenRelease);});});});});
 }
 window.wardenTick=()=>{
-    const fraction=elapsed/config.nightMs;
-    let band=-1;for(let i=0;i<config.wardenBands.length;i++)if(fraction>=config.wardenBands[i].at)band=i;
+    const value=window.wardenValue();
+    let band=-1;for(let i=0;i<config.wardenBands.length;i++)if(value>config.wardenBands[i].min)band=i;
     if(band<0)return;const b=config.wardenBands[band];
     if(band!==wardenBand){wardenNext=wardenBand<0?elapsed:Math.min(wardenNext,elapsed+wardenRange(b.interval));wardenBand=band;}
     // Do not interrupt an already active attack, nor the middle of a view transition.
     if(wardenActive||encounter||elapsed<wardenNext)return;
     const stay=wardenRange(b.stay);wardenNext=elapsed+stay+610+wardenRange(b.interval);wardenVisit(stay);
 };
-window.wardenDeath=()=>{
+window.wardenDeath=(reason="timeout")=>{
     wardenClearTimers();wardenActive=true;wardenPose(135,14);wardenShow('black');
     deathAfter(300,()=>{wardenShow('hall');});
     deathAfter(1200,()=>wardenShow('black'));
     deathAfter(1400,()=>{wardenPose(245,0);wardenShow('hall');});
     deathAfter(1900,()=>wardenShow('black'));
     deathAfter(2000,()=>wardenShow('eye'));
-    deathAfter(2400,()=>{$('deathOverlay').hidden=false;deathBlack('timeout');wardenRelease();});
+    deathAfter(2400,()=>{$('deathOverlay').hidden=false;deathBlack(reason);wardenRelease();});
 };
 
-/* js/popup-config.js */
 // Event catalogue. Edit text, button labels, timing and colors here.
 const popupConfig={firstMs:[240000,360000],gapMs:[180000,300000],maxEvents:4,idleMs:15000,endMs:2000,floodMs:4500,maxWindows:48,recoveryMs:10000,weights:{A:40,B:20,C:15,D:15,E:10}};
 const popupEvents=[];
@@ -881,7 +892,6 @@ popupEvent('D-06','',[msg('みえていますか',['はい','いいえ'],{style:
 [['すぐきます'],['OK'],'すぐきます','#a00000','#fff'],[['あなたを探しています','照合を実行しますか？'],['OK','照合'],'みつけた','#080808','#fff'],[['すぐに消せ'],['OK'],'すぐに消せ','#eee','#ad0000'],[['退勤しますか？','本当に退勤しますか？'],['はい','はい'],'逃げられない','#970000','#080808'],[['異常が検出されました。','異常を除去しますか？'],['詳細','実行'],'手遅れ','#080808','#e64b4b'],[['うしろ'],['OK'],'うしろ','#080808','#fff'],[['未登録の在席者を検出しました。','検出を終了しますか？'],['確認','終了'],'まだいる','#750000','#fff'],[['だれですか'],['OK'],'だれですか','#fff','#000']
 ].forEach(([qs,bs,text,bg,fg],i)=>popupEvent('E-0'+(i+1),'',qs.map((q,j)=>msg(q,[bs[j]])),{flood:{text,bg,fg}}));
 
-/* js/popups.js */
 // Popup clocks are advanced by the night loop; no independent timers survive a reset.
 let popupActive=null,popupSeen=new Set(),popupNext=0,popupCount=0,popupCrashUntil=0;
 const popupRand=range=>range[0]+Math.random()*(range[1]-range[0]);
@@ -917,7 +927,6 @@ $('popupLayer').addEventListener('click',e=>{if(popupSuppress){popupSuppress=fal
 
 window.popupIsBlocked=popupBlocked;window.popupResetNight=popupReset;window.popupUpdate=popupTick;window.popupPowerOut=()=>{popupActive=null;popupCrashUntil=0;popupDraw();};
 
-/* js/inbox.js */
 // Persistent personal inbox; separate from graded work and PC save snapshots.
 let inbox=[],detected=new Set(),additionalSent=false,inboxOpen=false,mailQueue=[],noticeUntil=0,noticeId=null,checkoutStarted=0;
 const overseasBody='こんにちは、勤務の人。\n\nこちらの仕事はまだ終了することができませんでした。\nあなたの仕事がほとんど終了していることを確認しました。\n\n追加の仕事をあなたに送信しました。\n今日の中にこれを終了してください。\n\n仕事を分けることができて嬉しいです';
@@ -943,6 +952,5 @@ for(const id of ['inboxPane','checkoutPane']){let start=null,suppress=false;$(id
 let mailAudio=null;document.addEventListener('pointerdown',()=>{try{mailAudio??=new (window.AudioContext||window.webkitAudioContext)();mailAudio.resume().catch(()=>{});}catch(_){}},{once:true});
 function playMailSound(){if(!mailAudio||!$('jobSound').checked)return;try{const t=mailAudio.currentTime;for(let i=0;i<2;i++){const o=mailAudio.createOscillator(),g=mailAudio.createGain(),a=t+i*.11;o.type='sine';o.frequency.value=i?880:660;g.gain.setValueAtTime(.0001,a);g.gain.linearRampToValueAtTime(.025,a+.012);g.gain.exponentialRampToValueAtTime(.0001,a+.13);o.connect(g).connect(mailAudio.destination);o.start(a);o.stop(a+.14);}}catch(_){}}
 
-/* js/main.js */
 render();
 

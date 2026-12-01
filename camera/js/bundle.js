@@ -1,4 +1,3 @@
-/* js/assets.js */
 const assets = [
     {
         "base": "../assets/camera/cam01/base.jpg",
@@ -172,13 +171,12 @@ const assets = [
     }
 ];
 
-/* js/config.js */
 const cameraConfig = { moveMs: 6500, watchSeconds: 3, warningSeconds: 12, cutSeconds: 28, restoreSeconds: 18 };
 const names = ['休憩室', '会議室・左通路', '複合機', '中央通路', '給湯室', '書庫・右通路', '電気室', '倉庫'];
 const pos = [[66, 57], [66, 151], [66, 239], [193, 183], [193, 57], [322, 151], [322, 57], [322, 239]];
 const routes = { patrol: [0, 1, 3, 2, -1, 0, 1, 3, 5, 7, -2, 7, 5, 3], light: [4, 3, 5, 7, -2, 7, 5, 3, 1, 2, -1, 2, 3] };
 // 統合モードの暫定値。地点番号は0始まり、-1/-2は入口。
-const nightAI = {lightAfterPatrol:[2,3],first:{patrol:[67,117],light:[200,260],breaker:[233,333]}, patrolMove:[[25,40],[22,35],[20,30],[17,27],[15,24],[12,20]], lightMove:[[19,30],[17,26],[15,23],[13,20],[11,18],[9,15]], patrolRest:[[45,65],[40,55],[30,45],[25,40],[20,30],[15,25]], lightRest:[[55,75],[45,65],[35,55],[30,45],[25,40],[20,35]], breakerRest:[[75,100],[75,100],[65,90],[55,80],[45,65],[35,55]], breakerWarning:[33,33,31,30,28,28], deskChance:[.45,.55,.65,.75,.85,.95], grace:[10,10,7,7,4,4]};
+const nightAI = {lightAfterPatrol:[2,3],first:{patrol:[67,117],light:[200,260],breaker:[233,333]}, patrolMove:[[20,32],[18,28],[16,24],[14,22],[12,19],[10,16]], lightMove:[[15,24],[13,21],[12,18],[10,16],[9,14],[7,12]], patrolRest:[[60,80],[55,72],[46,61],[40,52],[34,46],[28,38]], lightRest:[[75,95],[70,90],[66,82],[61,75],[54,66],[48,60]], breakerRest:[[75,100],[75,100],[65,90],[55,80],[45,65],[35,55]], breakerWarning:[33,33,31,30,28,28], deskChance:[.45,.55,.65,.75,.85,.95], grace:[10,10,7,7,4,4]};
 const multiConfig = {
     tickMs: 100, retryMs: 2000, blockedRetryLimit: 4,
     deskGraceMs: 4000, initialLightDelayMs: 3500,
@@ -188,16 +186,18 @@ const multiConfig = {
 };
 
 const breakerPersistent={first:[240,360],rest:[240,360],required:[55,75],stay:[180,240],hold:20,warning:.8,frameAt:.5};
-const patrolDirection={toward:.8,side:.15,maxDetours:2,retreatSteps:2};
+// 距離は最寄り入口までの接続数。上段への移動も巡回型では禁止。
+const roomDistance={0:3,1:2,2:1,3:2,4:3,5:2,7:1,'-1':0,'-2':0};
+const roomRow={0:0,4:0,1:1,3:1,5:1,2:2,7:2,'-1':3,'-2':3};
+const movementPolicy={patrol:{toward:.70,side:.30,back:0,history:3,maxDetours:2},light:{toward:.65,side:.25,back:.10,history:1,maxDetours:2}};
+const respawnRooms=[0,4];
 
 // All thresholds use the full 144-job workload (not the visible initial 96).
 const workAI={unlock:{patrol:8/144,breaker:29/144,light:58/144},bands:[0,.15,.30,.50,.70,.85],lightForce:.60,persistentRestScale:[1,1,.85,.7,.6,.5]};
 
-/* js/state.js */
 let cam = 3, idx = 0, loc = null, timer = null, manual = false;
 const $ = id => document.getElementById(id);
 
-/* js/render.js */
 const buttons = [];
 pos.forEach(([x, y], i) => {
     let b = document.createElement('button');
@@ -249,7 +249,6 @@ function render(glitch = false) {
     $('mode').textContent = timer ? '巡回停止' : '巡回開始';
 }
 
-/* js/patrol.js */
 function step() {
     if (parent.encounterBusy())
         return;
@@ -354,7 +353,6 @@ $('toggleMap').onclick = () => {
     $('toggleMap').textContent = $('map').classList.contains('hide') ? '地図 表示' : '地図 非表示';
 };
 
-/* js/breaker.js */
 // 配電盤の住人：既存の巡回処理とは独立した試作モード。
 let breakerPhase = 0, breakerElapsed = 0, breakerWatch = 0, breakerLast = 0;
 function updateBreakerButtons() {
@@ -424,7 +422,6 @@ function startBreaker() {
     render(true);
 }
 
-/* js/occupancy.js */
 // 1地点につき1体。移動判定と確保を同じ同期処理で行う。
 class Occupancy {
     constructor() { this.rooms = new Map(); }
@@ -441,7 +438,6 @@ class Occupancy {
     owner(room) { return this.rooms.get(room); }
 }
 
-/* js/multi.js */
 // 独立した巡回時刻と配電盤の状態を管理。画面の表示有無に依存しない。
 const multi = {
     active: false, running: false, story:false, pending:[], patrolPasses:0, lightGate:2, rooms: new Occupancy(), agents: [],
@@ -474,8 +470,38 @@ function startMulti(story=false,breakerMode="persistent") {
     multi.running = true; multi.last = performance.now();
     timer = setInterval(tickMulti,multiConfig.tickMs); render(true);
 }
+// 方向を抽選してから、その方向の未訪問の部屋を優先する。
+function storyTarget(a,options){
+    const policy=movementPolicy[a.kind],from=a.room,dist=roomDistance[from],row=roomRow[from];
+    const entry=options.find(d=>d<0);if(entry!==undefined)return entry;
+    if(multiConfig.neighbors[from].some(d=>d<0))return undefined; // 入口待ち
+    const back=d=>roomDistance[d]>dist||roomRow[d]<row;
+    const closer=options.filter(d=>!back(d)&&roomDistance[d]<dist);
+    const side=options.filter(d=>!back(d)&&roomDistance[d]===dist);
+    const farther=options.filter(back);
+    const history=a.history||[];
+    const pick=xs=>{const fresh=xs.filter(d=>!history.includes(d));const pool=fresh.length?fresh:xs;return pool[Math.floor(Math.random()*pool.length)];};
+    if((a.detours||0)>=policy.maxDetours)return pick(closer);
+    const groups=[[closer,policy.toward],[side,policy.side],[farther,a.lastBack?0:policy.back]].map(([xs,w])=>[a.kind==='patrol'?xs.filter(d=>d!==history[0]):xs,w]).filter(([xs,w])=>xs.length&&w>0);
+    let r=Math.random()*groups.reduce((sum,g)=>sum+g[1],0);
+    for(const [xs,w] of groups){r-=w;if(r<0)return pick(xs);}
+    // 横移動で行き止まりになった場合のみ、直前の同距離の部屋に戻れる。
+    if(a.kind==='patrol'&& !closer.length && side.includes(history[0]))return history[0];
+}
+function respawnAgent(a){
+    const available=respawnRooms.filter(d=>assets[d]?.[a.kind]&&!multi.rooms.owner(d));
+    const different=available.filter(d=>d!==a.spawnRoom);
+    // 別の遠方が空くまで待つ（同じ出現地点への連続出現を防ぐ）。
+    const pool=a.spawnRoom===undefined?available:different;
+    if(!pool.length)return false;
+    const room=pool[Math.floor(Math.random()*pool.length)];
+    if(!multi.rooms.move(a.kind,room))return false;
+    a.room=room;a.spawnRoom=room;a.history=[];a.detours=0;a.lastBack=false;a.blocked=0;
+    a.next=multi.now+moveDelay(a);return true;
+}
 function advanceAgent(a) {
     if (multi.deskOwner === a.kind || multi.now < a.next) return;
+    if(multi.story&&a.room===null){if(respawnAgent(a))render(parent.cameraIsWatching());else a.next=multi.now+multiConfig.retryMs;return;}
     const route = routes[a.kind];
     const preferred = route[a.idx % route.length];
     const neighbors = multiConfig.neighbors[a.room] || [];
@@ -483,22 +509,12 @@ function advanceAgent(a) {
         ? !multi.deskOwner && multi.now >= multi.deskReady && !parent.encounterBusy()
         : !!assets[d]?.[a.kind] && !multi.rooms.owner(d));
     let target = preferred;
-    if(multi.story && a.kind==='patrol'){
-        // Distance to the nearest entrance, via valid camera-room connections.
-        const dist={0:3,1:2,2:1,3:2,4:3,5:2,7:1,'-1':0,'-2':0};
-        const options=neighbors.filter(canEnter), closer=options.filter(d=>dist[d]<dist[a.room]), side=options.filter(d=>dist[d]===dist[a.room]), farther=options.filter(d=>dist[d]>dist[a.room]);
-        const pick=xs=>xs[Math.floor(Math.random()*xs.length)];
-        if(a.retreat>0){const retreat=farther.filter(d=>d!==a.previous);target=pick(retreat.length?retreat:farther);if(target===undefined){a.retreat=0;a.next=multi.now+multiConfig.retryMs;return;}}
-        else {const entry=neighbors.find(d=>d<0);if(entry!==undefined&&!canEnter(entry)){a.next=multi.now+multiConfig.retryMs;return;}
-          const r=Math.random(), detours=a.detours||0;
-          const s=side.filter(d=>d!==a.previous), f=farther.filter(d=>d!==a.previous);
-          target=pick(detours>=patrolDirection.maxDetours||r<patrolDirection.toward?closer:r<patrolDirection.toward+patrolDirection.side?s:f)??pick(closer);
-          if(target===undefined){a.next=multi.now+multiConfig.retryMs;return;}
-        }
-        if(target>=0){if(a.retreat>0){a.retreat--;a.detours=0;}else a.detours=dist[target]<dist[a.room]?0:(a.detours||0)+1;a.previous=a.room;}
+    if(multi.story){
+        target=storyTarget(a,neighbors.filter(canEnter));
+        if(target===undefined){a.next=multi.now+multiConfig.retryMs;return;}
     }
-    if(multi.story && a.kind!=="patrol" && preferred<0 && neighbors.includes(preferred) && Math.random()>nightAI.deskChance[hour()]) target=neighbors.filter(d=>d>=0&&canEnter(d))[0]??preferred;
     if (!canEnter(target)) {
+        if(multi.story){a.next=multi.now+multiConfig.retryMs;return;}
         a.blocked++;
         // 入口が混雑している場合はその場で待つ。通常の混雑は迂回可能。
         if (target < 0 && neighbors.includes(target) && a.blocked < multiConfig.blockedRetryLimit) {
@@ -517,6 +533,12 @@ function advanceAgent(a) {
         a.idx = (a.idx+1)%route.length;
     } else {
         if (!multi.rooms.move(a.kind,target)) return;
+        if(multi.story){
+            const backward=roomDistance[target]>roomDistance[a.room]||roomRow[target]<roomRow[a.room];
+            const closer=roomDistance[target]<roomDistance[a.room]&&!backward;
+            a.detours=closer?0:(a.detours||0)+1;a.lastBack=backward;
+            a.history=[a.room,...(a.history||[])].slice(0,movementPolicy[a.kind].history);
+        }
         a.room = target;
         const match = route.findIndex((r,i) => r === target && i >= a.idx%route.length);
         a.idx = (target === preferred ? a.idx+1 : (match >= 0 ? match+1 : route.indexOf(target)+1)) % route.length;
@@ -528,11 +550,12 @@ function tickMulti() {
     if (!multi.running) return;
     const now = performance.now(), dt = Math.max(0,now-multi.last);
     multi.last = now; if(parent.wardenIsActive?.())return; multi.now += dt;
-    for(const a of [...multi.pending]) if(workFraction()>=workAI.unlock[a.kind] && (a.kind!=='light'||(!multi.firstBreaker&&(multi.patrolPasses>=multi.lightGate||workFraction()>=workAI.lightForce))) && multi.rooms.move(a.kind,a.room)){a.next=multi.now+Math.max(moveDelay(a),30000);parent.cameraDetected?.(a.kind,a.room+1);multi.agents.push(a);multi.pending=multi.pending.filter(x=>x!==a);render(parent.cameraIsWatching());}
+    for(const a of [...multi.pending]) if(workFraction()>=workAI.unlock[a.kind] && (a.kind!=='light'||(!multi.firstBreaker&&(multi.patrolPasses>=multi.lightGate||workFraction()>=workAI.lightForce))) && multi.rooms.move(a.kind,a.room)){a.spawnRoom=a.room;a.history=[];a.next=multi.now+Math.max(moveDelay(a),30000);parent.cameraDetected?.(a.kind,a.room+1);multi.agents.push(a);multi.pending=multi.pending.filter(x=>x!==a);render(parent.cameraIsWatching());}
     if (multi.deskOwner && !parent.encounterBusy()) {
         const a = multi.agents.find(a=>a.kind===multi.deskOwner);
         a.next = multi.now + (multi.story?rangeMs(nightAI[a.kind+"Rest"][hour()]):cameraConfig.moveMs);
-        if(a.kind==='patrol'){multi.patrolPasses++;a.retreat=patrolDirection.retreatSteps;a.detours=0;}
+        if(a.kind==='patrol')multi.patrolPasses++;
+        if(multi.story){multi.rooms.release(a.kind);a.room=null;a.history=[];a.detours=0;a.lastBack=false;}
         multi.deskOwner = null; multi.deskReady = multi.now + (multi.story?nightAI.grace[hour()]*1000:multiConfig.deskGraceMs);
         render(parent.cameraIsWatching());
     }
@@ -593,7 +616,6 @@ function renderMulti(glitch=false) {
     $('manual').disabled=true; $('step').disabled=true;
 }
 
-/* js/main.js */
 window.resetCamera = () => $("reset").click();
 render();
 

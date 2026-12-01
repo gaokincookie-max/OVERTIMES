@@ -13,7 +13,7 @@
 <body>
 <div id="app" inert>
 <header>
-<b>OVERTIME / DESK + CCTV v0.25</b>
+<b>OVERTIME / DESK + CCTV v0.29</b>
 <button id="camera">上・監視</button>
 <button id="pc">中央・PC</button>
 <button id="left">左・飲食</button>
@@ -22,7 +22,7 @@
 <small id="mailUnread" hidden></small><span id="stats">
 </span>
 </header>
-<main><div id="mailNotice" role="status" aria-live="polite" hidden></div>
+<main><div class="toast" id="toast" aria-live="polite"></div><div id="ambientCaption" aria-live="polite"></div><div id="mailNotice" role="status" aria-live="polite" hidden></div>
 <div class="stage" id="stage">
 <img class="bg" id="bg" alt="机の背景">
 <div id="items">
@@ -59,11 +59,10 @@
 </div>
 <div class="hud" id="hud">
 </div>
-<div class="toast" id="toast" aria-live="polite">
-</div>
+
 </div>
 <section id="jobPane" hidden aria-label="業務画面">
-<div class="job-toolbar"><b id="jobtitle"></b><span id="jobAlert" aria-live="polite"></span><span id="pcStatus"></span><label><input type="checkbox" id="jobSound" checked>作業音</label><button id="inboxButton">受信トレイ</button><button id="pcSave">保存</button><button id="checkout" hidden>退勤申請</button><button id="pcBack">× 戻る</button><button id="close" hidden>× 戻る</button></div>
+<div class="job-toolbar"><b id="jobtitle"></b><span id="pcStatus"></span><label><input type="checkbox" id="jobSound" checked>作業音</label><button id="inboxButton">受信トレイ</button><button id="pcSave">保存</button><button id="checkout" hidden>退勤申請</button><button id="pcBack">× 戻る</button><button id="close" hidden>× 戻る</button></div>
 <iframe id="jobFrame" title="業務ミニゲーム"></iframe><div id="popupLayer" aria-label="PC通知"></div><section id="inboxPane" hidden><header>社内メール <button id="inboxClose">× 戻る</button></header><div class="mailLayout"><nav id="mailList"></nav><article id="mailBody"></article></div></section><section id="checkoutPane" hidden><h2>退勤処理中…</h2><p id="checkoutText"></p><progress id="checkoutProgress" max="100" value="0"></progress><span id="checkoutPercent"></span><p>処理が完了するまで画面を移動しないでください。</p><button id="checkoutCancel">中断</button></section>
 </section>
 <div id="cameraPane" hidden>
@@ -91,7 +90,7 @@
 <span>フリックで視点移動</span>
 </footer>
 </div>
-<section id="titleScreen" class="nightOverlay"><div class="titleContent"><small>INTERNAL ATTENDANCE SYSTEM</small><h1>残業</h1><div class="english">OVERTIME</div><p>本日の業務が残っています。<br>午前6時までに退勤申請を完了してください。</p><button id="startNight">残業を開始する</button><details><summary>業務マニュアル</summary><p>PC業務は保存が必要です。監視カメラで怪異を確認し、巡回社員からは机の下へ。光反応型には照明・モニターを消してください。新版では電気室を監視すると停電への進行が一時停止します。定期的に確認して退去を待ってください。旧版は累計3秒の監視で退去します。飲食は給与から控除され、完了まで操作できません。</p></details><label class="sleepSetting"><input id="sleepGaugeSetting" type="checkbox" checked> 眠気ゲージを表示（検証用）</label><label class="sleepSetting">配電盤AI（検証用） <select id="breakerMode"><option value="persistent">新版：長時間拘束</option><option value="legacy">旧版：累計3秒監視</option></select></label><small id="startStatus">社内利用専用 / Ver.0.25</small></div></section><div id="wardenOverlay" hidden aria-hidden="true"><div id="wardenScene"><img id="wardenHall" src="assets/encounters/warden_hall.webp" alt=""><img id="wardenFigure" src="assets/encounters/warden.webp" alt=""><img id="wardenEye" src="assets/encounters/warden_eye.webp" alt=""><div class="wardenLid top"></div><div class="wardenLid bottom"></div></div></div><div id="deathOverlay" hidden aria-hidden="true"><img id="deathImage" alt=""><div class="eyelid top"></div><div class="eyelid bottom"></div></div><section id="resultScreen" class="nightOverlay" hidden><div class="resultWrap"><div id="resultBody"></div><div class="resultActions"><button id="rejoin">再出勤</button><button id="returnTitle">タイトルへ</button></div></div></section><script src="js/bundle.js"></script>
+<section id="titleScreen" class="nightOverlay"><div class="titleContent"><small>INTERNAL ATTENDANCE SYSTEM</small><h1>残業</h1><div class="english">OVERTIME</div><p>本日の業務が残っています。<br>午前6時までに退勤申請を完了してください。</p><button id="startNight">残業を開始する</button><details><summary>業務マニュアル</summary><p>PC業務は保存が必要です。監視カメラで怪異を確認し、巡回社員からは机の下へ。光反応型には照明・モニターを消してください。新版では電気室を監視すると停電への進行が一時停止します。定期的に確認して退去を待ってください。旧版は累計3秒の監視で退去します。飲食は給与から控除され、完了まで操作できません。</p></details><label class="sleepSetting"><input id="ambientCaptionSetting" type="checkbox" checked> 環境音の字幕を表示</label><label class="sleepSetting"><input id="sleepGaugeSetting" type="checkbox" checked> 眠気ゲージを表示（検証用）</label><label class="sleepSetting">配電盤AI（検証用） <select id="breakerMode"><option value="persistent">新版：長時間拘束</option><option value="legacy">旧版：累計3秒監視</option></select></label><small id="startStatus">社内利用専用 / Ver.0.29</small></div></section><div id="wardenOverlay" hidden aria-hidden="true"><div id="wardenScene"><img id="wardenHall" src="assets/encounters/warden_hall.webp" alt=""><img id="wardenFigure" src="assets/encounters/warden.webp" alt=""><img id="wardenEye" src="assets/encounters/warden_eye.webp" alt=""><div class="wardenLid top"></div><div class="wardenLid bottom"></div></div></div><div id="deathOverlay" hidden aria-hidden="true"><img id="deathImage" alt=""><div class="eyelid top"></div><div class="eyelid bottom"></div></div><section id="resultScreen" class="nightOverlay" hidden><div class="resultWrap"><div id="resultBody"></div><div class="resultActions"><button id="rejoin">再出勤</button><button id="returnTitle">タイトルへ</button></div></div></section><script src="js/bundle.js"></script>
 
 
 
