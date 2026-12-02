@@ -1,3 +1,31 @@
+// A separate virtual clock in each same-origin game realm. Native timers are
+// retained for pause UI only. Game timers keep their remaining delay on pause.
+(()=>{
+ const realNow=performance.now.bind(performance), wallNow=Date.now.bind(Date);
+ const nativeSet=window.setTimeout.bind(window), nativeClear=window.clearTimeout.bind(window);
+ const wallOrigin=wallNow()-realNow();
+ let offset=0, stoppedAt=null, nextId=1;
+ const tasks=new Map();let animations=[];
+ const now=()=> (stoppedAt===null?realNow():stoppedAt)-offset;
+ const dateNow=()=>wallOrigin+now();
+ function arm(t){if(stoppedAt!==null||!tasks.has(t.id))return;t.native=nativeSet(()=>{
+   t.native=null;if(stoppedAt!==null||!tasks.has(t.id))return;
+   if(t.repeat)t.due=now()+t.delay;else tasks.delete(t.id);
+   try{t.fn(...t.args);}finally{if(t.repeat&&tasks.has(t.id)&&t.native===null)arm(t);}
+ },Math.max(0,t.due-now()));}
+ function add(fn,ms,repeat,args){const delay=Math.max(repeat?1:0,Number(ms)||0);const t={id:nextId++,fn,args,delay,repeat,due:now()+delay,native:null};tasks.set(t.id,t);arm(t);return t.id;}
+ function clear(id){const t=tasks.get(id);if(!t)return;if(t.native!==null)nativeClear(t.native);tasks.delete(id);}
+ function pause(){if(stoppedAt!==null)return;stoppedAt=realNow();for(const t of tasks.values()){if(t.native!==null)nativeClear(t.native);t.native=null;}
+   animations=(document.getAnimations?.()||[]).filter(a=>a.playState==='running'||a.pending);for(const a of animations){try{a.pause();}catch(_){}}
+ }
+ function resume(){if(stoppedAt===null)return;offset+=realNow()-stoppedAt;stoppedAt=null;for(const a of animations){try{if(a.playState==='paused')a.play();}catch(_){}}animations=[];for(const t of tasks.values())if(t.native===null)arm(t);}
+ window.shiftClock={now,dateNow,pause,resume,isPaused:()=>stoppedAt!==null,realSet:nativeSet,realClear:nativeClear};
+ window.setTimeout=(fn,ms,...args)=>add(fn,ms,false,args);
+ window.setInterval=(fn,ms,...args)=>add(fn,ms,true,args);
+ window.clearTimeout=window.clearInterval=clear;
+})();
+
+
 const JOBS=[['sales','売上入力','PC',20],['mail','メール仕分け','PC',12],['compare','データ照合','PC',8],['product','商品登録','PC',8],['stamp','承認・押印','書類',14],['receipt','領収書仕分け','書類',14],['invoice','請求書照合','書類',8],['folder','資料整理','書類',12]];
 const $=id=>document.getElementById(id);
 const pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -7,7 +35,7 @@ const yen=n=>n.toLocaleString('ja-JP')+'円';
 // PC処理完了を表示する時間（ミリ秒）
 const PC_FEEDBACK_MS=420;
 
-;
+
 // Normal work mail: archive, action, delete. Full bodies include their own salutations.
 const MAILS = [
   [
@@ -168,7 +196,7 @@ const MAILS = [
   ]
 ];
 
-;
+
 // Rare work is extra, never part of the quota or accuracy. Edit these pools freely.
 const NOTES={sales:'伝票金額をテンキーで入力 → 登録。Cで全消去、⌫で1桁戻る。',mail:'通常連絡 → 保管 ／ 確認・返信依頼 → 要対応 ／ 広告 → 削除',compare:'原本と登録データを比較。登録側の異なる数字をすべて選択 → 照合完了。',product:'商品分類と担当部署をそれぞれ選択 → 登録。',stamp:'1万円以下・本人署名あり → ハンコを押印欄へ。それ以外 → 書類を差し戻しへ。',receipt:'領収書を交通費・消耗品費・食費の該当ファイルへドラッグ。',invoice:'数量・単価を比較。一致 → 確認済み、不一致 → 要修正へ書類一式をドラッグ。',folder:'資料を記載された部署のファイルへ1枚ずつドラッグ。'};
 const RARE={
@@ -190,7 +218,7 @@ function nextQuestion(id){const p=rarePlan[id];if(p&&!rareSeen.has(id)&&state[id
 
 function chooseRareIndex(id,fallback){const t=parent.jobNightFraction?.();if(!Number.isFinite(t))return fallback;const weights=RARE[id].map(a=>{const severe=/あなた|死亡|みつけた|存在しません|06:0|████|心拍|眼球/.test(JSON.stringify(a));return severe?.25+2*t:1.5-t;});let r=Math.random()*weights.reduce((a,b)=>a+b,0);return weights.findIndex(w=>(r-=w)<0);}
 
-;
+
 function generate(id){
  const departments=['営業部','総務部','人事部'];
  switch(id){
@@ -205,11 +233,11 @@ function generate(id){
  }
 }
 
-;
+
 let jobAudio;
 function playJobSound(kind){let volume=1;try{volume=window.parent.getMasterVolume?.()??1;}catch(_){}if(!$('sound').checked||volume<=0)return;try{jobAudio??=new (window.AudioContext||window.webkitAudioContext)();const c=jobAudio;c.resume().catch(()=>{});const n=Math.floor(c.sampleRate*(kind==='stamp'?.11:.14)),b=c.createBuffer(1,n,c.sampleRate),a=b.getChannelData(0);let prev=0;for(let i=0;i<n;i++){const w=Math.random()*2-1;prev=.75*prev+.25*w;a[i]=(kind==='stamp'?.65*prev+.35*Math.sin(i/c.sampleRate*2*Math.PI*95):w-prev)*Math.exp(-i/n*6);}const s=c.createBufferSource(),g=c.createGain(),f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=kind==='stamp'?650:1900+Math.random()*700;g.gain.value=(kind==='stamp'?.17:.055)*volume;s.buffer=b;s.connect(f).connect(g).connect(c.destination);s.start();}catch(e){/* audio is optional */}}
 
-;
+
 // Pointer capture, preserved grab offset, filtered targets and cancellable animation.
 let cancelDrag=()=>{};
 function wireDrag(el,accept,allowed=null){
@@ -230,7 +258,7 @@ function wireDrag(el,accept,allowed=null){
  });
 }
 
-;
+
 function pcTask(id,q){let t=$('task');const btn=(label,fn)=>{let b=document.createElement('button');b.textContent=label;b.onclick=fn;return b};
  if(id==='sales'){t.innerHTML=`<div class="twocol"><div class="sheet"><small>伝票金額</small>${q.rare?`<div>${q.item}</div><small>${q.note}</small>`:""}<h1>${Number(q.number).toLocaleString()} 円</h1><div class="entry" id="entry">${q.input||'—'}</div><button id="register">登録</button></div><div class="keypad" id="keys"></div></div>`;for(let k of ['7','8','9','4','5','6','1','2','3','C','0','⌫'])$('keys').append(btn(k,()=>{q.input=k==='C'?'':k==='⌫'?q.input.slice(0,-1):(q.input+k).slice(0,6);if(q.effect==='auto-digit'&&q.input.length===4&&!q.auto){q.auto=true;q.input+='1';}$('entry').textContent=q.input||'—';}));$('register').onclick=()=>{if(q.input)finish(q.input===q.number)};}
  if(id==='mail'){
@@ -254,7 +282,7 @@ function pcTask(id,q){let t=$('task');const btn=(label,fn)=>{let b=document.crea
  }
 }
 
-;
+
 function paperTask(id,q){const t=$('task'),s=state[id];const zones=(labels,offset=0)=>`<div class="zones">${labels.map((v,i)=>`<div class="folder tray-${i}" data-drop="${i+offset}"><span class="stored" style="--stack:${Math.min(5,(s.bins?.[i+offset]||0))}"></span><span class="folder-label">${v}</span><small>${s.bins?.[i+offset]||0} 枚</small></div>`).join('')}</div>`;
  const commit=(v,ok,delay=100,keep=false)=>{s.bins??=[0,0,0];if(!q.rare)s.bins[Number(v)]++;finish(ok,delay,keep)};
  const stack=`<div class="paperstack"><div class="stack-sheets" style="--remaining:${Math.min(8,s.count-s.done)}"></div><small>未処理 ${s.count-s.done}</small></div>`;
@@ -264,27 +292,86 @@ function paperTask(id,q){const t=$('task'),s=state[id];const zones=(labels,offse
  if(id==='folder'){t.innerHTML=`<div class="papers" id="papers"></div>${zones(['営業部','総務部','人事部'])}`;q.cards.forEach(c=>{const el=document.createElement('div');el.className='sheet draggable filepaper';el.style.setProperty('--angle',[-6,3,-3,6][c.i]+'deg');el.innerHTML=`<small>社内資料 / ${c.i+101}</small><h3>${c.name}</h3><div class="department">${['営業部','総務部','人事部'][c.a]||''}</div>${c.body!==undefined?`<div class="rare-document">${c.body}</div>`:`<div class="printlines"></div>`}`;$('papers').append(el);wireDrag(el,v=>{q.cards=q.cards.filter(x=>x!==c);commit(v,Number(v)===c.a,90,q.cards.length>0);});});}
 }
 
-;
+
+// Handwritten translated correspondence: department, action (0 archive, 1 act, 2 delete).
+const OVERSEAS_MAILS=[
+[0,0,'今週の商品を買う人の記録','欧州支部 販売課','こんにちは、本社の人。\n\n今週の商品を買う人の記録が完成しました。販売の記録として保持してください。数字を変更する仕事は必要ありません。'],
+[0,1,'注文した商品を変更する要求','北米支部 販売課','お疲れ様です。\n\n顧客は青い商品ではなく黒い商品を必要とすることを私たちに伝えました。注文登録の変更をお願いします。'],
+[0,2,'前の販売予定を捨ててください','欧州支部 販売課','こんにちは。\n\n前の販売予定は使用されないものになりました。このメールにも保存する情報はありません。販売の記録に入れず削除してください。'],
+[0,0,'展示会で会った顧客の一覧','アジア支部 販売課','本社の皆様。\n\n展示会で私たちが話した顧客の一覧です。すでに販売担当者が連絡を終えました。今後の参照のため保管してください。'],
+[0,1,'見積もりの期限が不足しています','欧州支部 販売課','こんにちは。\n\n顧客は見積もりがいつまで生きているか知りたいです。期限を来月末に修正して、顧客向けの見積書を再発行してください。'],
+[0,2,'試験の注文は本物ではありません','北米支部 販売課','販売システムの試験を終了しました。\n\nこの注文は顧客から来たものではありません。販売の処理は行わないでください。この試験メールは削除できます。'],
+[1,0,'会議室の使用結果を共有します','北米支部 総務課','こんにちは、働く人。\n\n今月の会議室の利用記録を送ります。部屋の予約について追加の作業はありません。設備管理の資料として保存してください。'],
+[1,1,'事務所の椅子が足りないです','欧州支部 総務課','事務所に到着した新しい椅子は予定より少ない数でした。\n\n本社の備品登録と発注内容を調べ、残りの椅子を手配してください。'],
+[1,2,'間違った部屋の予約通知','アジア支部 総務課','先ほどの会議室の通知は試験でした。\n\n実際の予約は存在しません。部屋を確保する必要はありません。この通知を削除してください。'],
+[1,0,'建物の点検が終わりました','欧州支部 総務課','本日の設備点検は終了することができました。\n\n修理の必要はありません。添付の点検記録を設備の履歴として保管してください。'],
+[1,1,'入口の鍵の交換について','北米支部 総務課','こんにちは。\n\n倉庫の鍵が正常に仕事をしなくなりました。本社の設備担当に交換の手配をお願いします。交換日はまだ決まっていません。'],
+[1,2,'古い備品案内について','欧州支部 総務課','この案内に掲載した備品はもう販売されません。\n\n発注の必要はありません。古い資料を保持する必要もありませんので、このメールを削除してください。'],
+[2,0,'働く人の今月の一覧','北米支部 人員管理課','こんにちは。\n\n今月の社員名簿の確認を終えました。社員の追加や削除は必要ありません。人員の記録としてこの一覧を保存してください。'],
+[2,1,'新しい働く人について','アジア支部 人員管理課','新しく働く人が私たちの会社に来ました。\n\nこの人はまだ社員として存在することができません。本社で社員番号を登録することをお願いします。'],
+[2,2,'試験用の社員名簿について','欧州支部 人員管理課','こんにちは。\n\nこの社員名簿の名前は研修のために作られました。実際の社員を変更しないでください。名簿とこのメールは削除してください。'],
+[2,0,'研修の出席結果です','欧州支部 人員管理課','今月の新人研修は終了しました。\n\n出席した人の一覧を送信します。登録は私たちが済ませました。研修記録として保存するだけで十分です。'],
+[2,1,'社員の勤務先が変わりました','北米支部 人員管理課','一人の社員が別の支部で働くことになりました。\n\n社員番号は同じですが所属が違います。本社の社員情報の所属を更新してください。'],
+[2,2,'二度送信された研修案内','アジア支部 人員管理課','私たちは同じ研修案内を二度送信しました。\n\n正しい案内は先に送信したものです。この二番目のメールにする仕事はありません。削除してください。']
+];
+
+
+// Overseas work reuses the existing job IDs, counters, feedback and drag system.
+const OVERSEAS_NAMES={sales:'海外売上登録',mail:'海外連絡仕分け',compare:'海外データ照合',product:'輸入商品登録',stamp:'海外経費承認',receipt:'海外領収書仕分け',invoice:'国際取引書類照合',folder:'海外資料整理'};
+const OVERSEAS_NOTES={sales:'支部・取引通貨を選択し、原本の金額を入力。換算不要。',mail:'担当部署（販売＝営業、設備・備品＝総務、人員＝人事）と処理区分を選択。',compare:'原本と登録データの異なる項目をすべて選択。誤りなしの場合も照合完了。',product:'商品分類・担当部署・管理区分を選択して登録。',stamp:'北米100 USD・欧州80 EUR・アジア10,000 JPY以下。本人署名・責任者承認・領収書がすべて必要。',receipt:'品目に応じて6種類の費目に仕分け。航空券は交通費、荷物は配送費。',invoice:'北米：月/日/年、欧州：日/月/年、日本：年/月/日。1 USD=150円、1 EUR=160円（社内固定）。全項目一致なら確認済み。',folder:'指示に従い書類をドラッグして位置を交換。全枚数を並べて整理完了。'};
+const BRANCHES=['北米','欧州','アジア'], CURRENCIES=['USD','EUR','JPY'], DEPTS=['営業部','総務部','人事部'], CATEGORIES=['事務用品','電子機器','食品'], USES=['販売用','社内使用','検査用'], RECEIPT_TYPES=['交通費','消耗品費','食費','宿泊費','配送費','通信費'];
+let overseasMailBag=[];
+function shuffleOverseas(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=rand(0,i);[a[i],a[j]]=[a[j],a[i]];}return a;}
+function overseasQuestion(id){
+ switch(id){
+ case 'sales':return {branch:rand(0,2),currency:rand(0,2),number:String(rand(1000,99999)),input:'',answers:[-1,-1]};
+ case 'mail':{if(!overseasMailBag.length)overseasMailBag=shuffleOverseas(OVERSEAS_MAILS);const [dept,a,subject,from,body]=overseasMailBag.pop();return {dept,a,subject,from,body,time:'--:--',answers:[-1,-1]};}
+ case 'compare':{const rows=[[`T-${rand(10000,99999)}`,`P-${rand(1000,9999)}`],[pick(BRANCHES),pick(CURRENCIES)],[String(rand(10,99)),String(rand(1000,9999))],[`D-${rand(1000,9999)}`,`R-${rand(1000,9999)}`],[String(rand(10000,99999)),String(rand(10000,99999))],[`B-${rand(1000,9999)}`,`S-${rand(1000,9999)}`]];const copy=rows.map(r=>[...r]),bad=shuffleOverseas(Array.from({length:12},(_,i)=>i)).slice(0,rand(0,3));for(const k of bad){const r=k>>1,c=k%2,v=copy[r][c];copy[r][c]=r===1?pick((c?CURRENCIES:BRANCHES).filter(x=>x!==v)):v.replace(/\d(?!.*\d)/,d=>String((Number(d)+rand(1,9))%10));}return {rows,copy,bad,marked:[],labels:['取引/商品','支部/通貨','数量/単価','配送/受付','管理/照会','伝票/保管']};}
+ case 'product':return {...generate('product'),use:rand(0,2),answers:[-1,-1,-1]};
+ case 'stamp':{const branch=rand(0,2),limit=[100,80,10000][branch],price=branch===2?rand(5,15)*1000:rand(5,15)*limit/10;const valid=Math.random()<.5,flags=[true,true,true];let amount=Math.min(price,limit);if(!valid){const failures=shuffleOverseas([0,1,2,3]).slice(0,rand(1,2));for(const f of failures)if(f===3)amount=limit+(branch===2?1000:10);else flags[f]=false;}return {branch,price:amount,signed:flags[0],approved:flags[1],receipt:flags[2],name:pick(['佐藤','田中','鈴木','高橋']),a:valid?0:1};}
+ case 'receipt':{const a=rand(0,5),branch=rand(0,2);return {a,branch,item:pick([['国際航空券','空港鉄道乗車券','タクシー代'],['コピー用紙','ボールペン','ファイル'],['昼食代','夕食代','弁当代'],['ホテル宿泊代','宿泊施設利用料'],['国際小包送料','貨物配送代'],['業務用SIM通信料','国際電話料金']][a]),price:branch===2?rand(5,80)*100:rand(10,200)};}
+ case 'invoice':{const branch=rand(0,1),m=rand(1,12),d=rand(1,28),amount=pick([20,50,100,200,300]),rate=[150,160][branch],number=`A-${rand(100,999)}`,quantity=rand(2,30),fault=Math.random()<.5?-1:rand(0,3),pad=n=>String(n).padStart(2,'0');let otherDate=`2026/${pad(m)}/${pad(d)}`;if(fault===0)otherDate=`2026/${pad(m)}/${pad(d===28?27:d+1)}`;return {branch,amount,rate,number,quantity,date:branch===0?`${pad(m)}/${pad(d)}/2026`:`${pad(d)}/${pad(m)}/2026`,otherDate,otherAmount:amount*rate+(fault===1?rate:0),otherNumber:fault===2?number+'1':number,otherQuantity:quantity+(fault===3?1:0),a:fault===-1?0:1};}
+ case 'folder':{const kind=rand(0,3),n=rand(3,5),names=['注文受付','発注承認','商品発送','入金確認','取引完了'],base=rand(10,20);const cards=Array.from({length:n},(_,i)=>({i,name:names[i],value:kind<2?`2026/08/${String(base+i).padStart(2,'0')}`:kind===2?String(1000+base*10+i*3):`取引資料`}));const correct=cards.map(c=>c.i);if(kind===1)correct.reverse();let order=shuffleOverseas(correct);if(order.every((x,i)=>x===correct[i]))[order[0],order[1]]=[order[1],order[0]];return {kind,cards,correct,order};}
+ }
+}
+function overseasActive(id){return state[id].overseas===true;}
+function jobName(id){return overseasActive(id)?OVERSEAS_NAMES[id]:JOBS.find(j=>j[0]===id)[1];}
+function overseasPC(id,q){const t=$('task');const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{if(!locked&&parent.jobCanCommit(mode))fn();};return b;};
+ function choices(container,label,opts,j,update){const title=document.createElement('small');title.textContent=label;container.append(title);const row=document.createElement('div');row.className='choices';opts.forEach((v,i)=>{const b=button(v,()=>{q.answers[j]=i;[...row.children].forEach((x,k)=>x.classList.toggle('selected',i===k));update();});b.classList.toggle('selected',q.answers[j]===i);row.append(b);});container.append(row);}
+ if(id==='compare'){pcTask(id,q);t.classList.add("overseas-compare");return;}
+ if(id==='sales'){t.innerHTML=`<div class="twocol overseas-sales"><div class="sheet"><small>海外売上伝票</small><h2>${BRANCHES[q.branch]} / ${CURRENCIES[q.currency]}</h2><h2>${Number(q.number).toLocaleString()}</h2><div id="overFields"></div></div><div><div class="entry" id="entry">${q.input||'—'}</div><div class="keypad" id="keys"></div><button id="overSubmit">登録</button></div></div>`;const update=()=>{$('overSubmit').disabled=!q.input||q.answers.some(x=>x<0);};choices($('overFields'),'支部',BRANCHES,0,update);choices($('overFields'),'通貨',CURRENCIES,1,update);for(const k of ['7','8','9','4','5','6','1','2','3','C','0','⌫'])$('keys').append(button(k,()=>{q.input=k==='C'?'':k==='⌫'?q.input.slice(0,-1):(q.input+k).slice(0,6);$('entry').textContent=q.input||'—';update();}));$('overSubmit').onclick=()=>{if(q.input&&q.answers.every(x=>x>=0))finish(q.input===q.number&&q.answers[0]===q.branch&&q.answers[1]===q.currency);};update();return;}
+ if(id==='mail'){t.classList.add('mail-task');t.innerHTML='<div class="sheet mail-sheet"><div class="mail-heading"><small>海外支部 / 翻訳済み</small><h2></h2><div class="mail-meta"></div></div><div class="mail-body" tabindex="0"></div></div><div id="overFields"></div><button id="overSubmit">仕分け完了</button>';t.querySelector('h2').textContent=q.subject;t.querySelector('.mail-meta').textContent='差出人：'+q.from;t.querySelector('.mail-body').textContent=q.body;const update=()=>{$('overSubmit').disabled=q.answers.some(x=>x<0);};choices($('overFields'),'担当部署',DEPTS,0,update);choices($('overFields'),'処理区分',['保管','要対応','削除'],1,update);$('overSubmit').onclick=()=>{if(q.answers.every(x=>x>=0))finish(q.answers[0]===q.dept&&q.answers[1]===q.a);};update();return;}
+ if(id==='product'){t.innerHTML=`<div class="sheet product-info"><small>海外商品登録票</small><h2>${q.name}</h2><p>担当：${q.department}　管理区分：${USES[q.use]}</p></div><div id="overFields"></div><button id="overSubmit">登録</button>`;const update=()=>{$('overSubmit').disabled=q.answers.some(x=>x<0);};[CATEGORIES,DEPTS,USES].forEach((opts,j)=>choices($('overFields'),['商品分類','担当部署','管理区分'][j],opts,j,update));$('overSubmit').onclick=()=>{if(q.answers.every(x=>x>=0))finish(q.answers[0]===q.a&&q.answers[1]===q.b&&q.answers[2]===q.use);};update();}
+}
+function overseasPaper(id,q){const t=$('task');const zones=labels=>`<div class="zones overseas-zones">${labels.map((v,i)=>`<div class="folder tray-${i%3}" data-drop="${i}"><span class="folder-label">${v}</span></div>`).join('')}</div>`;const fields=a=>'<dl>'+a.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')+'</dl>';
+ if(id==='stamp'){t.innerHTML=`<div class="stampdesk overseas-stamp"><div class="sheet draggable formpaper" id="paper"><small>${BRANCHES[q.branch]}支部 / 経理課</small><h2>経費精算申請書</h2>${fields([['申請者',q.name],['金額',`${q.price.toLocaleString()} ${CURRENCIES[q.branch]}`],['本人署名',q.signed?q.name:'＿＿＿'],['責任者承認',q.approved?'済':'なし'],['領収書',q.receipt?'添付あり':'なし']])}<div class="stamparea" data-drop="0">押印欄</div></div><div class="tools"><div class="inkpad"></div><div class="stamp draggable" id="stamp"><span>承認</span></div><div class="folder" data-drop="1">差し戻し</div></div></div>`;wireDrag($('stamp'),()=>{t.querySelector('.stamparea').innerHTML='<b class="imprint">承認<br>済</b>';finish(q.a===0,260);},['0']);wireDrag($('paper'),()=>finish(q.a===1,100),['1']);return;}
+ if(id==='receipt'){t.innerHTML=`<div class="receipt sheet draggable" id="paper"><small>${BRANCHES[q.branch]}支部 / 経費記録</small><h2>領 収 書</h2><div class="receiptline"><span>${q.item}</span><b>${q.price.toLocaleString()} ${CURRENCIES[q.branch]}</b></div><strong>${q.price.toLocaleString()} ${CURRENCIES[q.branch]}</strong><div class="barcode"></div></div>${zones(RECEIPT_TYPES)}`;wireDrag($('paper'),v=>finish(Number(v)===q.a,100));return;}
+ if(id==='invoice'){t.innerHTML=`<div class="invoicepair draggable" id="paper"><div class="sheet formpaper"><small>${BRANCHES[q.branch]}支部 / 原本</small><h2>請求書</h2>${fields([['商品番号',q.number],['数量',q.quantity],['取引日',q.date],['請求金額',`${q.amount} ${CURRENCIES[q.branch]}`]])}</div><div class="sheet formpaper"><small>日本本社 / 登録用</small><h2>取引記録</h2>${fields([['商品番号',q.otherNumber],['数量',q.otherQuantity],['取引日',q.otherDate],['請求金額',yen(q.otherAmount)]])}</div></div>${zones(['確認済み','要修正'])}`;wireDrag($('paper'),v=>finish(Number(v)===q.a,100));return;}
+ if(id==='folder'){const instructions=['日付の古い順','日付の新しい順','管理番号の小さい順','取引処理順（注文受付→発注承認→商品発送→入金確認→取引完了）'];t.innerHTML=`<div class="sort-instruction">${instructions[q.kind]}</div><div class="overseas-sort" id="sortCards"></div><button id="sortSubmit">整理完了</button>`;q.order.forEach((id,i)=>{const c=q.cards[id],el=document.createElement('div');el.className='sheet draggable filepaper';el.dataset.drop=String(i);el.innerHTML=`<small>位置 ${i+1}</small><h3>${c.name}</h3><div>${c.value}</div>`;$('sortCards').append(el);wireDrag(el,v=>{const j=Number(v);[q.order[i],q.order[j]]=[q.order[j],q.order[i]];draw();});});$('sortSubmit').onclick=()=>finish(q.order.every((x,i)=>x===q.correct[i]));}
+}
+
+
 // Embedded job controller. One persistent instance; parent owns game lifecycle.
 let state,active='sales',started=0,locked=false,epoch=0,mode=null;
 const ids=type=>JOBS.filter(j=>j[2]===type).map(j=>j[0]);
 const copy=v=>JSON.parse(JSON.stringify(v));
 function fresh(id,count){return {count,done:0,correct:0,ms:0,q:null};}
-function accrue(){if(state&&started){state[active].ms+=performance.now()-started;started=0;}}
+function accrue(){if(state&&started){state[active].ms+=(typeof shiftClock!=='undefined'?shiftClock.now():performance.now())-started;started=0;}}
 function suspend(){accrue();epoch++;cancelDrag();locked=false;mode=null;}
-function configure(pc,paper){suspend();state={};for(const [type,counts] of [['PC',pc],['書類',paper]])ids(type).forEach((id,i)=>state[id]=fresh(id,counts[i]));active='sales';resetRare();}
-function select(id){if(!mode||!ids(mode).includes(id)||locked)return;accrue();cancelDrag();active=id;if(mode==='PC')parent.jobTabChanged(id);started=performance.now();draw();}
+function configure(pc,paper){suspend();state={};for(const [type,counts] of [['PC',pc],['書類',paper]])ids(type).forEach((id,i)=>state[id]=fresh(id,counts[i]));active='sales';overseasMailBag=[];resetRare();}
+function select(id){if(!mode||!ids(mode).includes(id)||locked)return;accrue();cancelDrag();active=id;if(mode==='PC')parent.jobTabChanged(id);started=(typeof shiftClock!=='undefined'?shiftClock.now():performance.now());draw();}
 let saving=false;
 function applySaving(){const blocked=mode==='PC'&&saving;$('task').inert=blocked;$('menu').inert=blocked;if(blocked)locked=true;}
-function show(type,id){if(mode===type&&(!id||active===id))return;suspend();mode=type;active=id|| (ids(type).includes(active)?active:ids(type)[0]);started=performance.now();draw();applySaving();}
+function show(type,id){if(mode===type&&(!id||active===id))return;suspend();mode=type;active=id|| (ids(type).includes(active)?active:ids(type)[0]);started=(typeof shiftClock!=='undefined'?shiftClock.now():performance.now());draw();applySaving();}
 function snapshot(){return Object.fromEntries(ids('PC').map(id=>[id,copy({...state[id],q:state[id].q?.rare?null:state[id].q})]));}
 function restore(saved){suspend();for(const id of ids('PC'))state[id]=saved?copy(saved[id]):fresh(id,state[id].count);}
-function finish(ok,delay=0,keep=false){if(locked||!mode||!parent.jobCanCommit(mode))return;let s=state[active];if(s.done>=s.count)return;locked=true;accrue();let token=epoch;const rare=!!s.q?.rare;if(!rare){s.done++;s.correct+=Number(ok);parent.jobCommitted(active,s.done,s.correct);}if(rare&&s.q.effect==='repeat-mail'&&!s.q.repeated){s.q.repeated=true;}else if(!keep||rare)s.q=null;$('status').textContent='処理済み';const next=()=>{if(token!==epoch||!mode)return;locked=false;started=performance.now();draw();};if(mode==='PC'){
- const task=$('task');task.classList.add('pc-processed');task.querySelectorAll('button').forEach(b=>b.disabled=true);const notice=document.createElement('div');notice.className='pc-confirm';notice.setAttribute('role','status');notice.textContent=`✓ 処理完了　${s.done} / ${s.count} 件`;task.append(notice);$('bar').textContent=`${JOBS.find(j=>j[0]===active)[1]}　残り ${s.count-s.done} 件`;$('status').textContent='処理済み — 次の業務へ';setTimeout(next,PC_FEEDBACK_MS);
+function finish(ok,delay=0,keep=false){if(locked||!mode||!parent.jobCanCommit(mode))return;let s=state[active];if(s.done>=s.count)return;locked=true;accrue();let token=epoch;const rare=!!s.q?.rare;if(!rare){s.done++;s.correct+=Number(ok);parent.jobCommitted(active,s.done,s.correct);}if(rare&&s.q.effect==='repeat-mail'&&!s.q.repeated){s.q.repeated=true;}else if(!keep||rare)s.q=null;$('status').textContent='処理済み';const next=()=>{if(token!==epoch||!mode)return;locked=false;started=(typeof shiftClock!=='undefined'?shiftClock.now():performance.now());draw();};if(mode==='PC'){
+ const task=$('task');task.classList.add('pc-processed');task.querySelectorAll('button').forEach(b=>b.disabled=true);const notice=document.createElement('div');notice.className='pc-confirm';notice.setAttribute('role','status');notice.textContent=`✓ 処理完了　${s.done} / ${s.count} 件`;task.append(notice);$('bar').textContent=`${jobName(active)}　残り ${s.count-s.done} 件`;$('status').textContent='処理済み — 次の業務へ';setTimeout(next,PC_FEEDBACK_MS);
  }else if(delay)setTimeout(next,delay);else next();}
-function draw(){if(!mode)return;let s=state[active],job=JOBS.find(j=>j[0]===active);$('menu').innerHTML='';$('menu').hidden=mode!=='PC';if(mode==='PC')JOBS.filter(j=>j[2]===mode).forEach(([id,name])=>{let b=document.createElement('button');b.className=id===active?'selected':'';b.textContent=`${name} ${state[id].done}/${state[id].count}`;b.onclick=()=>select(id);$('menu').append(b)});document.body.classList.toggle('pc-gesture',mode==='PC');$('workspace').className=mode==='PC'?'pc':'paper';$('bar').textContent=`${job[1]}　残り ${s.count-s.done} 件`;$('status').textContent='';$('task').classList.remove('pc-processed','mail-task');$('task').innerHTML='';if(s.done>=s.count){$('task').innerHTML='<div class="complete"><h2>業務完了</h2><p>別の業務を選択してください。</p></div>';started=0;}else{if(!s.q)s.q=nextQuestion(active);if(active==='folder'&&s.q.cards.length>s.count-s.done)s.q.cards=s.q.cards.slice(0,s.count-s.done);(mode==='PC'?pcTask:paperTask)(active,s.q);const note=document.createElement('aside');note.className='job-note';note.textContent=NOTES[active];$('task').prepend(note);}}
-function extendCounts(pc,paper){for(const [type,counts] of [["PC",pc],["書類",paper]])ids(type).forEach((id,i)=>state[id].count=counts[i]);if(mode&&!locked)draw();}
-window.jobAPI={extendCounts,configure,show,suspend,snapshot,restore,setSound:on=>$('sound').checked=on,setSaving:on=>{saving=on;if(mode==='PC'){if(on){accrue();epoch++;cancelDrag();locked=true;}else{locked=false;started=performance.now();draw();}}applySaving();}};
+function draw(){if(!mode)return;let s=state[active],job=JOBS.find(j=>j[0]===active);$('menu').innerHTML='';$('menu').hidden=mode!=='PC';if(mode==='PC')JOBS.filter(j=>j[2]===mode).forEach(([id,name])=>{let b=document.createElement('button');b.className=id===active?'selected':'';b.textContent=`${jobName(id)} ${state[id].done}/${state[id].count}`;b.onclick=()=>select(id);$('menu').append(b)});document.body.classList.toggle('pc-gesture',mode==='PC');$('workspace').className=mode==='PC'?'pc':'paper';$('bar').textContent=`${jobName(active)}　残り ${s.count-s.done} 件`;$('status').textContent='';$('task').classList.remove('pc-processed','mail-task','overseas-compare');$('task').innerHTML='';if(s.done>=s.count){$('task').innerHTML='<div class="complete"><h2>業務完了</h2><p>別の業務を選択してください。</p></div>';started=0;}else{if(!s.q)s.q=s.overseas?overseasQuestion(active):nextQuestion(active);if(!s.overseas&&active==='folder'&&s.q.cards.length>s.count-s.done)s.q.cards=s.q.cards.slice(0,s.count-s.done);(s.overseas?(mode==='PC'?overseasPC:overseasPaper):(mode==='PC'?pcTask:paperTask))(active,s.q);const note=document.createElement('aside');note.className='job-note';note.textContent=s.overseas?OVERSEAS_NOTES[active]:NOTES[active];$('task').prepend(note);}}
+function extendCounts(pc,paper){for(const [type,counts] of [["PC",pc],["書類",paper]])ids(type).forEach((id,i)=>{state[id].count=counts[i];state[id].overseas=true;state[id].q=null;state[id].bins=[];});if(mode&&!locked)draw();}
+let jobAudioWasRunning=false;
+window.jobAPI={cancelGesture:()=>{cancelDrag();flickStart=null;},pauseAudio:on=>{if(on){jobAudioWasRunning=jobAudio?.state==='running';if(jobAudioWasRunning)jobAudio.suspend().catch(()=>{});}else if(jobAudioWasRunning){jobAudio.resume().catch(()=>{});jobAudioWasRunning=false;}},extendCounts,configure,show,suspend,snapshot,restore,setSound:on=>$('sound').checked=on,setSaving:on=>{saving=on;if(mode==='PC'){if(on){accrue();epoch++;cancelDrag();locked=true;}else{locked=false;started=(typeof shiftClock!=='undefined'?shiftClock.now():performance.now());draw();}}applySaving();}};
 window.addEventListener('blur',()=>cancelDrag());
 
 // PCタップとフリックを区別。書類ドラッグには一切介入しない。
@@ -293,3 +380,4 @@ document.addEventListener('pointerdown',e=>{suppressFlickClick=false;flickStart=
 document.addEventListener('pointerup',e=>{const s=flickStart;flickStart=null;if(!s||s.id!==e.pointerId||!mode)return;if(parent.jobFlick(e.clientX-s.x,e.clientY-s.y)){suppressFlickClick=true;e.preventDefault();}},true);
 document.addEventListener('pointercancel',()=>{flickStart=null;},true);
 document.addEventListener('click',e=>{if(suppressFlickClick){suppressFlickClick=false;e.preventDefault();e.stopImmediatePropagation();}},true);
+

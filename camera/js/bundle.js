@@ -1,3 +1,31 @@
+// A separate virtual clock in each same-origin game realm. Native timers are
+// retained for pause UI only. Game timers keep their remaining delay on pause.
+(()=>{
+ const realNow=performance.now.bind(performance), wallNow=Date.now.bind(Date);
+ const nativeSet=window.setTimeout.bind(window), nativeClear=window.clearTimeout.bind(window);
+ const wallOrigin=wallNow()-realNow();
+ let offset=0, stoppedAt=null, nextId=1;
+ const tasks=new Map();let animations=[];
+ const now=()=> (stoppedAt===null?realNow():stoppedAt)-offset;
+ const dateNow=()=>wallOrigin+now();
+ function arm(t){if(stoppedAt!==null||!tasks.has(t.id))return;t.native=nativeSet(()=>{
+   t.native=null;if(stoppedAt!==null||!tasks.has(t.id))return;
+   if(t.repeat)t.due=now()+t.delay;else tasks.delete(t.id);
+   try{t.fn(...t.args);}finally{if(t.repeat&&tasks.has(t.id)&&t.native===null)arm(t);}
+ },Math.max(0,t.due-now()));}
+ function add(fn,ms,repeat,args){const delay=Math.max(repeat?1:0,Number(ms)||0);const t={id:nextId++,fn,args,delay,repeat,due:now()+delay,native:null};tasks.set(t.id,t);arm(t);return t.id;}
+ function clear(id){const t=tasks.get(id);if(!t)return;if(t.native!==null)nativeClear(t.native);tasks.delete(id);}
+ function pause(){if(stoppedAt!==null)return;stoppedAt=realNow();for(const t of tasks.values()){if(t.native!==null)nativeClear(t.native);t.native=null;}
+   animations=(document.getAnimations?.()||[]).filter(a=>a.playState==='running'||a.pending);for(const a of animations){try{a.pause();}catch(_){}}
+ }
+ function resume(){if(stoppedAt===null)return;offset+=realNow()-stoppedAt;stoppedAt=null;for(const a of animations){try{if(a.playState==='paused')a.play();}catch(_){}}animations=[];for(const t of tasks.values())if(t.native===null)arm(t);}
+ window.shiftClock={now,dateNow,pause,resume,isPaused:()=>stoppedAt!==null,realSet:nativeSet,realClear:nativeClear};
+ window.setTimeout=(fn,ms,...args)=>add(fn,ms,false,args);
+ window.setInterval=(fn,ms,...args)=>add(fn,ms,true,args);
+ window.clearTimeout=window.clearInterval=clear;
+})();
+
+
 const assets = [
     {
         "base": "../assets/camera/cam01/base.jpg",
@@ -171,6 +199,7 @@ const assets = [
     }
 ];
 
+
 const cameraConfig = { moveMs: 6500, watchSeconds: 3, warningSeconds: 12, cutSeconds: 28, restoreSeconds: 18 };
 const names = ['休憩室', '会議室・左通路', '複合機', '中央通路', '給湯室', '書庫・右通路', '電気室', '倉庫'];
 const pos = [[66, 57], [66, 151], [66, 239], [193, 183], [193, 57], [322, 151], [322, 57], [322, 239]];
@@ -195,8 +224,10 @@ const respawnRooms=[0,4];
 // All thresholds use the full 144-job workload (not the visible initial 96).
 const workAI={unlock:{patrol:8/144,breaker:29/144,light:58/144},bands:[0,.15,.30,.50,.70,.85],lightForce:.60,persistentRestScale:[1,1,.85,.7,.6,.5]};
 
+
 let cam = 3, idx = 0, loc = null, timer = null, manual = false;
 const $ = id => document.getElementById(id);
+
 
 const buttons = [];
 pos.forEach(([x, y], i) => {
@@ -248,6 +279,7 @@ function render(glitch = false) {
     $('mode').setAttribute('aria-pressed', String(!!timer));
     $('mode').textContent = timer ? '巡回停止' : '巡回開始';
 }
+
 
 function step() {
     if (parent.encounterBusy())
@@ -353,6 +385,7 @@ $('toggleMap').onclick = () => {
     $('toggleMap').textContent = $('map').classList.contains('hide') ? '地図 表示' : '地図 非表示';
 };
 
+
 // 配電盤の住人：既存の巡回処理とは独立した試作モード。
 let breakerPhase = 0, breakerElapsed = 0, breakerWatch = 0, breakerLast = 0;
 function updateBreakerButtons() {
@@ -385,9 +418,9 @@ function startBreaker() {
     breakerPhase = 1;
     breakerElapsed = 0;
     breakerWatch = 0;
-    breakerLast = performance.now();
+    breakerLast = (typeof shiftClock!=='undefined'?shiftClock.now():performance.now());
     timer = setInterval(() => {
-        const now = performance.now(), dt = (now - breakerLast) / 1000;
+        const now = (typeof shiftClock!=='undefined'?shiftClock.now():performance.now()), dt = (now - breakerLast) / 1000;
         breakerLast = now;
         breakerElapsed += dt;
         if (breakerPhase === 1 || breakerPhase === 2) {
@@ -422,6 +455,7 @@ function startBreaker() {
     render(true);
 }
 
+
 // 1地点につき1体。移動判定と確保を同じ同期処理で行う。
 class Occupancy {
     constructor() { this.rooms = new Map(); }
@@ -437,6 +471,7 @@ class Occupancy {
     }
     owner(room) { return this.rooms.get(room); }
 }
+
 
 // 独立した巡回時刻と配電盤の状態を管理。画面の表示有無に依存しない。
 const multi = {
@@ -467,7 +502,7 @@ function startMulti(story=false,breakerMode="persistent") {
         if(story){multi.pending=multi.agents.map(a=>({...a}));multi.agents=[];multi.breakerNext=0;}
         else for (const a of multi.agents) multi.rooms.move(a.kind,a.room);
     }
-    multi.running = true; multi.last = performance.now();
+    multi.running = true; multi.last = (typeof shiftClock!=='undefined'?shiftClock.now():performance.now());
     timer = setInterval(tickMulti,multiConfig.tickMs); render(true);
 }
 // 方向を抽選してから、その方向の未訪問の部屋を優先する。
@@ -548,7 +583,7 @@ function advanceAgent(a) {
 }
 function tickMulti() {
     if (!multi.running) return;
-    const now = performance.now(), dt = Math.max(0,now-multi.last);
+    const now = (typeof shiftClock!=='undefined'?shiftClock.now():performance.now()), dt = Math.max(0,now-multi.last);
     multi.last = now; if(parent.wardenIsActive?.())return; multi.now += dt;
     for(const a of [...multi.pending]) if(workFraction()>=workAI.unlock[a.kind] && (a.kind!=='light'||(!multi.firstBreaker&&(multi.patrolPasses>=multi.lightGate||workFraction()>=workAI.lightForce))) && multi.rooms.move(a.kind,a.room)){a.spawnRoom=a.room;a.history=[];a.next=multi.now+Math.max(moveDelay(a),30000);parent.cameraDetected?.(a.kind,a.room+1);multi.agents.push(a);multi.pending=multi.pending.filter(x=>x!==a);render(parent.cameraIsWatching());}
     if (multi.deskOwner && !parent.encounterBusy()) {
@@ -615,6 +650,7 @@ function renderMulti(glitch=false) {
     $('mode').setAttribute('aria-pressed',String(multi.running));
     $('manual').disabled=true; $('step').disabled=true;
 }
+
 
 window.resetCamera = () => $("reset").click();
 render();
