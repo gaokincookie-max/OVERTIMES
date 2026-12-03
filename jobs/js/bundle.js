@@ -25,6 +25,7 @@
  window.clearTimeout=window.clearInterval=clear;
 })();
 
+;
 const JOBS=[['sales','売上入力','PC',20],['mail','メール仕分け','PC',12],['compare','データ照合','PC',8],['product','商品登録','PC',8],['stamp','承認・押印','書類',14],['receipt','領収書仕分け','書類',14],['invoice','請求書照合','書類',8],['folder','資料整理','書類',12]];
 const $=id=>document.getElementById(id);
 const pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -34,6 +35,7 @@ const yen=n=>n.toLocaleString('ja-JP')+'円';
 // PC処理完了を表示する時間（ミリ秒）
 const PC_FEEDBACK_MS=420;
 
+;
 // Normal work mail: archive, action, delete. Full bodies include their own salutations.
 const MAILS = [
   [
@@ -211,6 +213,7 @@ MAILS[2].push(
  ['【広告】社員証ケースまとめ買い特典','青葉文具オンライン','法人ご担当者様\n\n社員証ケースと名札ホルダーのまとめ買いキャンペーンを開催しています。対象商品は色別にご注文いただけます。交換用の予備品にもおすすめです。\n\n詳細は弊社通販ページをご覧ください。本メールは商品広告です。']
 );
 
+;
 // Domestic PC display material. Decorative fields never affect scoring.
 const DOMESTIC_COMPANIES=['東都事務用品','中央設備サービス','北央オフィス商会','青葉文具','港南電機販売','西町商事','新川業務用品','若葉食品','南原物産','東浜物流'];
 const DOMESTIC_PRODUCTS=[['コピー用紙','ボールペン','ファイル','封筒','付箋','鉛筆','消しゴム','定規','クリアファイル','ノート','バインダー','ホチキス','クリップ','書類ケース','インデックス'],['モニター','マウス','キーボード','プリンター','スキャナー','ヘッドセット','USBハブ','外付けSSD','ウェブカメラ','液晶プロジェクター','無線ルーター','電源アダプター','タブレット端末','業務用PC','外付けDVDドライブ'],['お茶','クッキー','コーヒー','紅茶','せんべい','チョコレート','ミネラルウォーター','ジュース','クラッカー','カステラ','飴','ビスケット','羊羹','バウムクーヘン','ドリップコーヒー']];
@@ -221,9 +224,44 @@ function domesticDecoration(id,q){
  if(id==='sales'){const [item,note]=pick(DOMESTIC_SALES);return {docNo:String(rand(1000,999999)).padStart(6,'0'),company:pick(DOMESTIC_COMPANIES),item:q.item??item,note:q.note??note,...q};}
  if(id==='compare'){const [docTitle,labels]=pick(DOMESTIC_COMPARE);return {docTitle:q.rare?'社員管理':docTitle,labels:[...labels],...q};}
  if(id==='product')return {docNo:'P-'+rand(1000,9999),supplier:pick(DOMESTIC_COMPANIES),note:q.rare?pick(['指定部署へ納品','現行品と交換','管理者へ引渡し','分離せず保管']):pick(DOMESTIC_PRODUCT_NOTES[q.a]||DOMESTIC_PRODUCT_NOTES[0]),...q};
+ return domesticPaperDecoration(id,q);
+}
+
+// Domestic paper materials: display-only fields, paired by subject.
+const DOMESTIC_STAMP_FORMS=[
+ ['経費精算申請書','会議費の精算','領収書保管済み'],['交通費精算申請書','訪問先への移動','訪問記録に登録済み'],['備品購入申請書','不足備品の補充','指定部署へ配布'],['備品交換申請書','品質の低下','交換後、旧品を回収'],['設備修理申請書','照明の動作不良','夜間作業を予定'],['消耗品補充申請書','保管在庫の不足','倉庫へ納品'],['社員証再発行申請書','印字の劣化','旧証は回収対象'],['出張経費申請書','訪問業務に伴う費用','出張記録とともに保管']
+];
+const DOMESTIC_RECEIPTS=[
+ [['乗車券','東浜鉄道'],['タクシー代','中央タクシー'],['電車運賃','北央鉄道'],['バス運賃','西町交通'],['特急券','東浜鉄道'],['地下鉄乗車券','中央地下鉄'],['定期乗車券','北央鉄道'],['新幹線乗車券','東浜鉄道'],['高速バス運賃','西町交通'],['連絡船運賃','東浜汽船'],['空港バス運賃','西町交通'],['路面電車運賃','南原交通']],
+ [['コピー用紙','青葉文具'],['付箋','東都事務用品'],['封筒','青葉文具'],['ボールペン','北央オフィス商会'],['クリアファイル','東都事務用品'],['インクカートリッジ','港南電機販売'],['ノート','青葉文具'],['クリップ','北央オフィス商会'],['ホチキス針','東都事務用品'],['ラベルシール','新川業務用品'],['修正テープ','青葉文具'],['梱包テープ','新川業務用品']],
+ [['昼食代','若葉食堂'],['弁当代','南原食品'],['おにぎり','西町売店'],['サンドイッチ','若葉食品'],['飲料代','西町売店'],['会議用茶菓子','若葉食品'],['夕食代','中央食堂'],['パン代','青葉ベーカリー'],['コーヒー代','港南喫茶'],['お茶代','南原食品'],['軽食代','西町売店'],['朝食代','東浜食堂']]
+];
+const DOMESTIC_INVOICES=[
+ ['業務用ファイル','東都事務用品','本社一括納品分'],['交換用照明','中央設備サービス','設備交換用'],['回転椅子','北央オフィス商会','指定席へ納品'],['保管棚','北央オフィス商会','倉庫向け'],['書類ケース','青葉文具','旧型品回収あり'],['社員証ケース','東都事務用品','使用者別に配布'],['予備モニター','港南電機販売','故障品と交換'],['空調フィルター','中央設備サービス','点検時交換'],['作業用手袋','新川業務用品','在庫補充分'],['受付端末','港南電機販売','設置場所指定'],['名札ホルダー','青葉文具','追加発注分'],['業務用時計','中央設備サービス','時刻調整済み'],['清掃用具','新川業務用品','定期補充'],['予備鍵','中央設備サービス','管理者へ引渡し'],['会議用椅子','北央オフィス商会','引渡予定 06:00'],['書類保管箱','東都事務用品','開封せず保管'],['防災ライト','港南電機販売','動作確認済み'],['交換ケーブル','港南電機販売','旧品廃棄予定'],['事務用スタンド','青葉文具','返品対象外'],['デスクマット','北央オフィス商会','指定席へ納品'],['作業用制服','西町商事','本人へ配布'],['記録用媒体','港南電機販売','初期化済み'],['受付用札','青葉文具','番号順に配置'],['名刺用紙','東都事務用品','印刷前確認不要'],['管理ラベル','新川業務用品','管理番号付与済み'],['会議用マイク','港南電機販売','代替品発送'],['保守用部品','中央設備サービス','回収対象は別紙'],['予備収納箱','東都事務用品','現行品と交換'],['梱包資材','東浜物流','発送準備用'],['机上ライト','港南電機販売','夜間作業用']
+];
+const DOMESTIC_FOLDER_DOCS=[
+ [['定例会議資料','次回会議は第2会議室で実施。'],['販売実績報告書','今月の販売実績を集計済み。'],['商品回収通知','旧製品は指定倉庫へ移動。'],['取引先変更通知','次回より新担当者へ連絡。'],['見積管理票','有効期限を月末に統一。'],['受注状況報告','未発送分は翌営業日に確認。'],['販促計画書','配布資料は各営業所へ発送。'],['納品予定表','指定先への納品を順次実施。'],['顧客対応記録','前回の対応内容を引き継ぐ。'],['返品受付通知','回収品は開封せず保管。'],['商品取扱上の注意','開封後の返品は保証対象外。'],['取引記録保管票','処理済みの記録は所定箱へ。']],
+ [['設備点検報告書','照明の点検が完了しました。'],['入退室管理通知','時間外の入退室は記録必須。'],['備品交換予定表','交換後の旧品は回収します。'],['鍵管理記録','予備鍵は管理者へ返却。'],['会議室利用票','使用後は照明を消灯すること。'],['清掃作業報告','机の下も清掃対象に含む。'],['夜間監視記録','巡回時の異常は別紙に記載。'],['机の使用について','私物は所定の場所に保管。'],['設備管理規定','軽微な不具合は記録のみ。'],['倉庫管理票','未開封品は棚番号順に配置。'],['空調点検通知','夜間の設定温度に変更なし。'],['夜間勤務に関する規定','勤務者は入室時に記録する。']],
+ [['人員配置通知','配置変更は対象者へ通知。'],['社員証管理規定','退職時には社員証を返却。'],['勤務者連絡票','翌日の勤務予定に変更なし。'],['出勤記録報告','未記入の項目は確認を依頼。'],['研修実施通知','対象者は指定時刻に集合。'],['人員補充予定表','新任者は来月より配属。'],['退勤記録管理票','退勤処理後に記録を確認。'],['社員識別規定','社員番号と本人情報を照合。'],['健康管理報告書','定期確認の結果を保管。'],['座席変更通知','対象者は指定席へ移動。'],['社員情報更新票','変更前の情報は保管する。'],['欠員補充予定表','欠員発生時は人事部へ連絡。']]
+];
+function paperDocNo(){return String(rand(1000,999999)).padStart(6,'0');}
+function domesticPaperDecoration(id,q){
+ if(id==='stamp'){
+  const [title,reason,note]=pick(DOMESTIC_STAMP_FORMS);
+  return {...q,docNo:paperDocNo(),title:q.title??title,reason:q.rare?({'社員廃棄申請書':'使用期限満了','勤務継続同意書':'勤務継続','記憶消去申請書':'不要な情報の残存','社員交換申請書':'品質低下','死亡届':'勤務者の状態変更','存在許可申請書':'登録情報の不足'}[q.title]||reason):reason,note:q.note??note};
+ }
+ if(id==='receipt'){const [item,issuer]=pick(DOMESTIC_RECEIPTS[q.a]||DOMESTIC_RECEIPTS[1]);return {...q,item:q.rare?q.item:item,issuer,docNo:paperDocNo()};}
+ if(id==='invoice'){
+  const [item,company,note]=pick(DOMESTIC_INVOICES);
+  // One shared metadata object: only quantity and derived total may differ.
+  const {items,notes,...base}=q;const rareItem=items?.[0],rareNote=notes?.[0];
+  return {...base,docNo:paperDocNo(),date:`${String(rand(1,12)).padStart(2,'0')}/${String(rand(1,28)).padStart(2,'0')}`,item:q.rare?(rareItem||item):item,company:q.rare&&rareNote&&!rareNote.includes('：')?rareNote:company,note:q.rare&&rareNote?.includes('：')?rareNote:note};
+ }
+ if(id==='folder')return {...q,cards:q.cards.map(c=>{const a=c.a<0?2:c.a;const [name,body]=pick(DOMESTIC_FOLDER_DOCS[a]);return {...c,a,name:q.rare?c.name:name,body:q.rare?(c.body||'対象者の所在を確認しました。'):body,docNo:paperDocNo()};})};
  return q;
 }
 
+;
 // Rare work is extra, never part of the quota or accuracy. Edit these pools freely.
 const NOTES={sales:'伝票金額をテンキーで入力 → 登録。Cで全消去、⌫で1桁戻る。',mail:'通常連絡 → 保管 ／ 確認・返信依頼 → 要対応 ／ 広告 → 削除',compare:'原本と登録データを比較。登録側の異なる数字をすべて選択 → 照合完了。',product:'商品分類と担当部署をそれぞれ選択 → 登録。',stamp:'1万円以下・本人署名あり → ハンコを押印欄へ。それ以外 → 書類を差し戻しへ。',receipt:'領収書を交通費・消耗品費・食費の該当ファイルへドラッグ。',invoice:'数量・単価を比較。一致 → 確認済み、不一致 → 要修正へ書類一式をドラッグ。',folder:'資料を記載された部署のファイルへ1枚ずつドラッグ。'};
 const RARE={
@@ -234,17 +272,21 @@ const RARE={
  stamp:[['社員廃棄申請書','夜間勤務者',800,true,'実施時刻：06:00'],['勤務継続同意書','あなた',0,true,'終了予定：なし'],['記憶消去申請書','本日の勤務者',3000,true,'消去範囲：本日分'],['社員交換申請書','現在の勤務者',1200,false,'交換理由：品質低下'],['死亡届','夜間勤務者',0,true,'発生時刻：06:00'],['存在許可申請書','不明',500,false,'有効期限：本日限り']],
  receipt:[['社員（1名）',480],['人間の顔',1200],['前任社員回収費',300],['睡眠時間（8時間）',800],['社員の記憶',120],['退勤許可',980],['明日',0],['██████',100],['あなた',1],['社員交換費用',3800]],
  invoice:[['夜間勤務用社員','夜間勤務用社員',1,2,3000,'株式会社 人材供給センター','株式会社 人材供給センター'],['後任社員','現在の勤務者',1,1,800,'納品予定：06:00','納品済み'],['社員','社員',1,0,100,'人材管理部','人材管理部'],['社員回収費','社員回収費',1,1,0,'回収予定：06:00','回収先：現在の座席'],['████','████',1,1,4000,'東都事務用品株式会社','受取人：あなた']],
- folder:[['夜間勤務に関する規定',1,'他の勤務者を確認した場合も、夜間勤務者は1名として記録すること。'],['社員品質報告書',2,'外見：正常　言語：正常　自我：残存'],['欠員発生予定表',2,'06:00　1名　対象：夜間勤務者'],['商品取扱上の注意',0,'納品後に発生した自我は保証対象外。'],['机の使用について',1,'机の下に社員がいる場合があります。確認不要。'],['社員識別規定',2,'同一社員を同時に退勤させないこと。'],['みつけた',-1,''],['夜間監視記録',1,'異常なし。異常なし。異常なし。']]
+ folder:[['夜間勤務に関する規定',1,'他の勤務者を見ても1名と記録すること。'],['社員品質報告書',2,'外見：正常　言語：正常　自我：残存'],['欠員発生予定表',2,'06:00　1名　対象：夜間勤務者'],['商品取扱上の注意',0,'納品後に発生した自我は保証対象外。'],['机の使用について',1,'机の下に社員がいる場合があります。確認不要。'],['社員識別規定',2,'同一社員を同時に退勤させないこと。'],['所在確認記録',2,'みつけた。現在の座席で確認済み。'],['夜間監視記録',1,'異常なし。異常なし。異常なし。']]
 };
 const RARE_SPECIAL={sales:"auto-digit",stamp:"pre-stamped",compare:"revert",mail:"repeat-mail",receipt:"quantity-change"};
 const RARE_COUNTS=[25,45,25,5];
 let rarePlan={},rareSeen=new Set();
 function resetRare(){rareSeen=new Set();rarePlan={};let n=0,r=Math.random()*100;while(n<3&&r>=RARE_COUNTS[n])r-=RARE_COUNTS[n++];let pool=JOBS.map(j=>j[0]);if(new URLSearchParams(location.search).get('rare')==='1')n=8;for(let i=0;i<n;i++){let id=pool.splice(rand(0,pool.length-1),1)[0];rarePlan[id]={at:id==='folder'?pick([4,8]):rand(2,Math.max(2,state[id].count-1)),index:rand(0,RARE[id].length-1),effect:RARE_SPECIAL[id]&&Math.random()<.08?RARE_SPECIAL[id]:null};}}
 function rareQuestion(id,index){let a=RARE[id][index],q={rare:true};switch(id){case 'sales':return {...q,item:a[0],note:a[1],number:a[2],input:''};case 'mail':return {...q,subject:a[0],from:a[1],body:a[2],time:a[3]};case 'compare':return {...q,...JSON.parse(JSON.stringify(a)),bad:[],marked:[]};case 'product':return {...q,name:a[0],department:a[1],answers:[-1,-1]};case 'stamp':return {...q,title:a[0],name:a[1],price:a[2],signed:a[3],note:a[4]};case 'receipt':return {...q,item:a[0],price:a[1]};case 'invoice':return {...q,items:a.slice(0,2),quantity:a[2],other:a[3],price:a[4],notes:a.slice(5)};case 'folder':return {...q,cards:[{i:0,name:a[0],a:a[1],body:a[2]}]};}}
-function nextQuestion(id){const p=rarePlan[id];if(p&&!rareSeen.has(id)&&state[id].done>=p.at){rareSeen.add(id);const q=rareQuestion(id,chooseRareIndex(id,p.index));if(p.effect){q.effect=p.effect;if(p.effect==='auto-digit'){q.number='41800';q.input='';}if(p.effect==='repeat-mail'){Object.assign(q,{subject:'まだそこにいますか',from:'',body:'',time:'--:--'});}if(p.effect==='quantity-change'){q.item='社員（1名）';q.price=0;}}return domesticDecoration(id,q);}return generate(id);}
+function nextQuestion(id){const p=rarePlan[id];if(p&&!rareSeen.has(id)&&state[id].done>=p.at){rareSeen.add(id);const q=rareQuestion(id,chooseRareIndex(id,p.index));if(p.effect){q.effect=p.effect;if(p.effect==='auto-digit'){q.number='41800';q.input='';}if(p.effect==='repeat-mail'){Object.assign(q,{subject:'まだそこにいますか',from:'',body:'',time:'--:--'});}if(p.effect==='quantity-change'){q.item='社員（1名）';q.price=0;}}if(id==='folder'){
+ const special=domesticDecoration(id,q).cards[0];const batch=generate(id);const index=rand(0,Math.min(3,state[id].count-state[id].done-1));
+ batch.cards[index]={...special,i:index,rare:true};return batch;
+ }return domesticDecoration(id,q);}return generate(id);}
 
 function chooseRareIndex(id,fallback){const t=parent.jobNightFraction?.();if(!Number.isFinite(t))return fallback;const weights=RARE[id].map(a=>{const severe=/あなた|死亡|みつけた|存在しません|06:0|████|心拍|眼球/.test(JSON.stringify(a));return severe?.25+2*t:1.5-t;});let r=Math.random()*weights.reduce((a,b)=>a+b,0);return weights.findIndex(w=>(r-=w)<0);}
 
+;
 function generate(id){return domesticDecoration(id,generateBase(id));}
 function generateBase(id){
  const departments=['営業部','総務部','人事部'];
@@ -260,9 +302,11 @@ function generateBase(id){
  }
 }
 
+;
 let jobAudio;
 function playJobSound(kind){let volume=1;try{volume=window.parent.getMasterVolume?.()??1;}catch(_){}if(!$('sound').checked||volume<=0)return;try{jobAudio??=new (window.AudioContext||window.webkitAudioContext)();const c=jobAudio;c.resume().catch(()=>{});const n=Math.floor(c.sampleRate*(kind==='stamp'?.11:.14)),b=c.createBuffer(1,n,c.sampleRate),a=b.getChannelData(0);let prev=0;for(let i=0;i<n;i++){const w=Math.random()*2-1;prev=.75*prev+.25*w;a[i]=(kind==='stamp'?.65*prev+.35*Math.sin(i/c.sampleRate*2*Math.PI*95):w-prev)*Math.exp(-i/n*6);}const s=c.createBufferSource(),g=c.createGain(),f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=kind==='stamp'?650:1900+Math.random()*700;g.gain.value=(kind==='stamp'?.17:.055)*volume;s.buffer=b;s.connect(f).connect(g).connect(c.destination);s.start();}catch(e){/* audio is optional */}}
 
+;
 // Pointer capture, preserved grab offset, filtered targets and cancellable animation.
 let cancelDrag=()=>{};
 function wireDrag(el,accept,allowed=null){
@@ -283,6 +327,7 @@ function wireDrag(el,accept,allowed=null){
  });
 }
 
+;
 function pcTask(id,q){let t=$('task');const btn=(label,fn)=>{let b=document.createElement('button');b.textContent=label;b.onclick=fn;return b};
  if(id==='sales'){if(!q.docNo)Object.assign(q,domesticDecoration(id,q));t.innerHTML=`<div class="twocol"><div class="sheet domestic-sales"><div class="domestic-heading"><small>売上伝票</small><small>No. ${q.docNo}</small></div><div class="domestic-meta"><span>取引先</span><span>${q.company}</span><span>品目</span><span>${q.item||"—"}</span><span>備考</span><span>${q.note}</span></div><small>伝票金額</small><h1>${Number(q.number).toLocaleString()} 円</h1><div class="entry" id="entry">${q.input||'—'}</div><button id="register">登録</button></div><div class="keypad" id="keys"></div></div>`;for(let k of ['7','8','9','4','5','6','1','2','3','C','0','⌫'])$('keys').append(btn(k,()=>{q.input=k==='C'?'':k==='⌫'?q.input.slice(0,-1):(q.input+k).slice(0,6);if(q.effect==='auto-digit'&&q.input.length===4&&!q.auto){q.auto=true;q.input+='1';}$('entry').textContent=q.input||'—';}));$('register').onclick=()=>{if(q.input)finish(q.input===q.number)};}
  if(id==='mail'){
@@ -307,35 +352,34 @@ function pcTask(id,q){let t=$('task');const btn=(label,fn)=>{let b=document.crea
  }
 }
 
+;
 function paperTask(id,q){const t=$('task'),s=state[id];const zones=(labels,offset=0)=>`<div class="zones">${labels.map((v,i)=>`<div class="folder tray-${i}" data-drop="${i+offset}"><span class="stored" style="--stack:${Math.min(5,(s.bins?.[i+offset]||0))}"></span><span class="folder-label">${v}</span><small>${s.bins?.[i+offset]||0} 枚</small></div>`).join('')}</div>`;
  const commit=(v,ok,delay=100,keep=false)=>{s.bins??=[0,0,0];if(!q.rare)s.bins[Number(v)]++;finish(ok,delay,keep)};
  const stack=`<div class="paperstack"><div class="stack-sheets" style="--remaining:${Math.min(8,s.count-s.done)}"></div><small>未処理 ${s.count-s.done}</small></div>`;
- if(id==='stamp'){t.innerHTML=`<div class="stampdesk">${stack}<div class="sheet draggable formpaper" id="paper"><small>経理部 / FORM 01</small><h2>${q.title||"経費精算申請書"}</h2><dl><dt>申請者</dt><dd>${q.name}</dd><dt>申請金額</dt><dd>${yen(q.price)}</dd><dt>本人署名</dt><dd class="signature">${q.signed?q.name:'＿＿＿'}</dd></dl>${q.note?`<small>${q.note}</small>`:""}<div class="stamparea" data-drop="0">${q.effect==='pre-stamped'?'<b class="imprint">承認<br>済</b>':'押印欄'}</div></div><div class="tools"><div class="inkpad" aria-hidden="true"></div><div class="stamp draggable" id="stamp" aria-label="承認印"><span>承認</span></div>${zones(['差し戻し'],1)}</div></div>`;wireDrag($('stamp'),v=>{$('paper').querySelector('.stamparea').innerHTML='<b class="imprint">承認<br>済</b>';finish(q.a===0,260)},['0']);wireDrag($('paper'),v=>commit(v,q.a===1),['1']);}
- if(id==='receipt'){t.innerHTML=`<div class="receiptstage">${stack}<div class="receipt sheet draggable" id="paper"><small>お客様控え</small><h2>領 収 書</h2><div class="receiptline"><span>${q.item}</span><b>${yen(q.price)}</b></div><strong>${yen(q.price)}</strong><hr><small>上記正に領収いたしました</small><div class="barcode"></div></div></div>${zones(['交通費','消耗品費','食費'])}`;wireDrag($('paper'),v=>commit(v,Number(v)===q.a));}
- if(id==='invoice'){t.innerHTML=`<div class="invoicepair draggable" id="paper">${[['請求書',q.quantity],['納品書',q.other]].map(([n,k],i)=>`<div class="sheet formpaper"><small>取引先控え / No. 00429</small><h2>${n}</h2><dl><dt>品目</dt><dd>${q.items?.[i]||"事務用品"}</dd><dt>数量</dt><dd>${k}</dd><dt>単価</dt><dd>${yen(q.price)}</dd><dt>合計</dt><dd>${yen(k*q.price)}</dd></dl><small>${q.notes?.[i]||"東都事務用品株式会社"}</small></div>`).join('')}</div>${zones(['確認済み','要修正'])}`;wireDrag($('paper'),v=>commit(v,Number(v)===q.a));}
- if(id==='folder'&&q.rare){
-  t.innerHTML=`<div class="papers" id="papers"></div>${zones(['営業部','総務部','人事部'])}`;q.cards.forEach(c=>{const el=document.createElement('div');el.className='sheet draggable filepaper';el.style.setProperty('--angle',[-6,3,-3,6][c.i]+'deg');el.innerHTML=`<small>社内資料 / ${c.i+101}</small><h3>${c.name}</h3><div class="department">${['営業部','総務部','人事部'][c.a]||''}</div><div class="rare-document">${c.body}</div>`;$('papers').append(el);wireDrag(el,v=>{q.cards=q.cards.filter(x=>x!==c);commit(v,Number(v)===c.a,90,q.cards.length>0);});});
- }
- if(id==='folder'&&!q.rare){
+ if(id==='stamp'){t.innerHTML=`<div class="stampdesk">${stack}<div class="sheet draggable formpaper domestic-form" id="paper"><small class="paper-meta">経理部 / FORM 01 <span>No. ${q.docNo||"000001"}</span></small><h2>${q.title||"経費精算申請書"}</h2><dl><dt>申請者</dt><dd>${q.name}</dd><dt>申請金額</dt><dd>${yen(q.price)}</dd><dt>本人署名</dt><dd class="signature">${q.signed?q.name:'＿＿＿'}</dd></dl><div class="paper-detail"><div>理由：${q.reason||"経費の精算"}</div><div>備考：${q.note||"記録用"}</div></div><div class="stamparea" data-drop="0">${q.effect==='pre-stamped'?'<b class="imprint">承認<br>済</b>':'押印欄'}</div></div><div class="tools"><div class="inkpad" aria-hidden="true"></div><div class="stamp draggable" id="stamp" aria-label="承認印"><span>承認</span></div>${zones(['差し戻し'],1)}</div></div>`;wireDrag($('stamp'),v=>{$('paper').querySelector('.stamparea').innerHTML='<b class="imprint">承認<br>済</b>';finish(q.a===0,260)},['0']);wireDrag($('paper'),v=>commit(v,q.a===1),['1']);}
+ if(id==='receipt'){t.innerHTML=`<div class="receiptstage">${stack}<div class="receipt sheet draggable" id="paper"><small class="receipt-issuer">${q.issuer||"社内売店"}</small><h2>領 収 書</h2><div class="receiptline"><span>${q.item}</span><b>${yen(q.price)}</b></div><strong>${yen(q.price)}</strong><hr><small>上記正に領収いたしました</small><div class="barcode"></div><small class="receipt-number">No. ${q.docNo||"000001"}</small></div></div>${zones(['交通費','消耗品費','食費'])}`;wireDrag($('paper'),v=>commit(v,Number(v)===q.a));}
+ if(id==='invoice'){t.innerHTML=`<div class="invoicepair draggable" id="paper">${[['請求書',q.quantity],['納品書',q.other]].map(([n,k],i)=>`<div class="sheet formpaper domestic-invoice"><small class="paper-meta">No. ${q.docNo||"00429"}<span>${q.date||"12/03"}</span></small><h2>${n}</h2><dl><dt>品目</dt><dd>${q.item||"事務用品"}</dd><dt>数量</dt><dd>${k}</dd><dt>単価</dt><dd>${yen(q.price)}</dd><dt>合計</dt><dd>${yen(k*q.price)}</dd></dl><div class="paper-detail"><div>${q.company||"東都事務用品"}</div><div>備考：${q.note||"本社納品分"}</div></div></div>`).join('')}</div>${zones(['確認済み','要修正'])}`;wireDrag($('paper'),v=>commit(v,Number(v)===q.a));}
+ if(id==='folder'){
   t.innerHTML=`<div class="folder-stage"><div class="papers fixed-papers" id="papers">${Array.from({length:4},(_,i)=>`<div class="paper-slot" data-slot="${i}"></div>`).join('')}</div>${zones(['営業部','総務部','人事部'])}</div>`;
   const slots=[...$('papers').children];
   q.cards.forEach(c=>{
    const slot=slots[c.i],el=document.createElement('div');el.className='sheet draggable filepaper';el.style.setProperty('--angle',[-6,3,-3,6][c.i]+'deg');
-   el.innerHTML=`<small>社内資料 / ${c.i+101}</small><h3>${c.name}</h3><div class="department">${['営業部','総務部','人事部'][c.a]||''}</div>${c.body!==undefined?`<div class="rare-document">${c.body}</div>`:`<div class="printlines"></div>`}`;
+   el.innerHTML=`<small>社内資料 / ${c.docNo||c.i+101}</small><h3>${c.name}</h3><div class="department">${['営業部','総務部','人事部'][c.a]||''}</div><div class="domestic-document">${c.body||"資料を所定の場所へ保管。"}</div>`;
    slot.append(el);
    wireDrag(el,v=>{
     q.cards=q.cards.filter(x=>x!==c);
-    s.bins??=[0,0,0];if(!q.rare)s.bins[Number(v)]++;
+    s.bins??=[0,0,0];if(!q.rare&&!c.rare)s.bins[Number(v)]++;
     finish(Number(v)===c.a,90,q.cards.length>0,()=>{
      slot.replaceChildren();
      const zone=t.querySelector(`.folder-stage [data-drop="${v}"]`);
      if(zone){zone.querySelector('small').textContent=`${s.bins[Number(v)]} 枚`;zone.querySelector('.stored').style.setProperty('--stack',Math.min(5,s.bins[Number(v)]));}
-    });
+    },!!c.rare);
    });
   });
  }
 }
 
+;
 // Handwritten translated correspondence: department, action (0 archive, 1 act, 2 delete).
 const OVERSEAS_MAILS=[
 [0,0,'今週の商品を買う人の記録','欧州支部 販売課','こんにちは、本社の人。\n\n今週の商品を買う人の記録が完成しました。販売の記録として保持してください。数字を変更する仕事は必要ありません。'],
@@ -358,6 +402,7 @@ const OVERSEAS_MAILS=[
 [2,2,'二度送信された研修案内','アジア支部 人員管理課','私たちは同じ研修案内を二度送信しました。\n\n正しい案内は先に送信したものです。この二番目のメールにする仕事はありません。削除してください。']
 ];
 
+;
 // Overseas work reuses the existing job IDs, counters, feedback and drag system.
 const OVERSEAS_NAMES={sales:'海外売上登録',mail:'海外連絡仕分け',compare:'海外データ照合',product:'輸入商品登録',stamp:'海外経費承認',receipt:'海外領収書仕分け',invoice:'国際取引書類照合',folder:'海外資料整理'};
 const OVERSEAS_NOTES={sales:'支部・取引通貨を選択し、原本の金額を入力。換算不要。',mail:'担当部署（販売＝営業、設備・備品＝総務、人員＝人事）と処理区分を選択。',compare:'原本と登録データの異なる項目をすべて選択。誤りなしの場合も照合完了。',product:'商品分類・担当部署・管理区分を選択して登録。',stamp:'北米100 USD・欧州80 EUR・アジア10,000 JPY以下。本人署名・責任者承認・領収書がすべて必要。',receipt:'品目に応じて6種類の費目に仕分け。航空券は交通費、荷物は配送費。',invoice:'北米：月/日/年、欧州：日/月/年、日本：年/月/日。1 USD=150円、1 EUR=160円（社内固定）。全項目一致なら確認済み。',folder:'指示に従い書類をドラッグして位置を交換。全枚数を並べて整理完了。'};
@@ -392,6 +437,7 @@ function overseasPaper(id,q){const t=$('task');const zones=labels=>`<div class="
  if(id==='folder'){const instructions=['日付の古い順','日付の新しい順','管理番号の小さい順','取引処理順（注文受付→発注承認→商品発送→入金確認→取引完了）'];t.innerHTML=`<div class="sort-instruction">${instructions[q.kind]}</div><div class="overseas-sort" id="sortCards"></div><button id="sortSubmit">整理完了</button>`;q.order.forEach((id,i)=>{const c=q.cards[id],el=document.createElement('div');el.className='sheet draggable filepaper';el.dataset.drop=String(i);el.innerHTML=`<small>位置 ${i+1}</small><h3>${c.name}</h3><div>${c.value}</div>`;$('sortCards').append(el);wireDrag(el,v=>{const j=Number(v);[q.order[i],q.order[j]]=[q.order[j],q.order[i]];draw();});});$('sortSubmit').onclick=()=>finish(q.order.every((x,i)=>x===q.correct[i]));}
 }
 
+;
 // Embedded job controller. One persistent instance; parent owns game lifecycle.
 let state,active='sales',started=0,locked=false,epoch=0,mode=null;
 const ids=type=>JOBS.filter(j=>j[2]===type).map(j=>j[0]);
@@ -406,7 +452,7 @@ function applySaving(){const blocked=mode==='PC'&&saving;$('task').inert=blocked
 function show(type,id){if(mode===type&&(!id||active===id))return;suspend();mode=type;active=id|| (ids(type).includes(active)?active:ids(type)[0]);started=(typeof shiftClock!=='undefined'?shiftClock.now():performance.now());draw();applySaving();}
 function snapshot(){return Object.fromEntries(ids('PC').map(id=>[id,copy({...state[id],q:state[id].q?.rare?null:state[id].q})]));}
 function restore(saved){suspend();for(const id of ids('PC'))state[id]=saved?copy(saved[id]):fresh(id,state[id].count);}
-function finish(ok,delay=0,keep=false,onNext=null){if(locked||!mode||!parent.jobCanCommit(mode))return;let s=state[active];if(s.done>=s.count)return;locked=true;accrue();let token=epoch;const rare=!!s.q?.rare;if(!rare){s.done++;s.correct+=Number(ok);parent.jobCommitted(active,s.done,s.correct);}if(rare&&s.q.effect==='repeat-mail'&&!s.q.repeated){s.q.repeated=true;}else if(!keep||rare)s.q=null;$('status').textContent='処理済み';const next=()=>{if(token!==epoch||!mode)return;locked=false;started=(typeof shiftClock!=='undefined'?shiftClock.now():performance.now());if(keep&&!rare&&s.done<s.count&&onNext){$('bar').textContent=`${jobName(active)}　残り ${s.count-s.done} 件`;$('status').textContent='';onNext();}else draw();};if(mode==='PC'){
+function finish(ok,delay=0,keep=false,onNext=null,cardRare=false){if(locked||!mode||!parent.jobCanCommit(mode))return;let s=state[active];if(s.done>=s.count)return;locked=true;accrue();let token=epoch;const rare=!!s.q?.rare||cardRare;if(!rare){s.done++;s.correct+=Number(ok);parent.jobCommitted(active,s.done,s.correct);}if(rare&&s.q.effect==='repeat-mail'&&!s.q.repeated){s.q.repeated=true;}else if(!keep||(rare&&!cardRare))s.q=null;$('status').textContent='処理済み';const next=()=>{if(token!==epoch||!mode)return;locked=false;started=(typeof shiftClock!=='undefined'?shiftClock.now():performance.now());if(keep&&(!rare||cardRare)&&s.done<s.count&&onNext){$('bar').textContent=`${jobName(active)}　残り ${s.count-s.done} 件`;$('status').textContent='';onNext();}else draw();};if(mode==='PC'){
  const task=$('task');task.classList.add('pc-processed');task.querySelectorAll('button').forEach(b=>b.disabled=true);const notice=document.createElement('div');notice.className='pc-confirm';notice.setAttribute('role','status');notice.textContent=`✓ 処理完了　${s.done} / ${s.count} 件`;task.append(notice);$('bar').textContent=`${jobName(active)}　残り ${s.count-s.done} 件`;$('status').textContent='処理済み — 次の業務へ';setTimeout(next,PC_FEEDBACK_MS);
  }else if(delay)setTimeout(next,delay);else next();}
 function draw(){if(!mode)return;let s=state[active],job=JOBS.find(j=>j[0]===active);$('menu').innerHTML='';$('menu').hidden=mode!=='PC';if(mode==='PC')JOBS.filter(j=>j[2]===mode).forEach(([id,name])=>{let b=document.createElement('button');b.className=id===active?'selected':'';b.textContent=`${jobName(id)} ${state[id].done}/${state[id].count}`;b.onclick=()=>select(id);$('menu').append(b)});document.body.classList.toggle('pc-gesture',mode==='PC');$('workspace').className=mode==='PC'?'pc':'paper';$('bar').textContent=`${jobName(active)}　残り ${s.count-s.done} 件`;$('status').textContent='';$('task').classList.remove('pc-processed','mail-task','overseas-compare');$('task').innerHTML='';if(s.done>=s.count){$('task').innerHTML='<div class="complete"><h2>業務完了</h2><p>別の業務を選択してください。</p></div>';started=0;}else{if(!s.q)s.q=s.overseas?overseasQuestion(active):nextQuestion(active);if(!s.overseas&&active==='folder'&&s.q.cards.length>s.count-s.done)s.q.cards=s.q.cards.slice(0,s.count-s.done);(s.overseas?(mode==='PC'?overseasPC:overseasPaper):(mode==='PC'?pcTask:paperTask))(active,s.q);const note=document.createElement('aside');note.className='job-note';note.textContent=s.overseas?OVERSEAS_NOTES[active]:NOTES[active];$('task').prepend(note);}}
