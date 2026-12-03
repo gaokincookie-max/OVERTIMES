@@ -106,7 +106,7 @@ const config = {
     counts: [14, 14, 8, 12],
     pcCounts: [20, 12, 8, 8],
     darkPaperBrightness: 0.24, outagePaperBrightness: 0.14,
-    saveMs: 1200,
+    saveMs: 1200, saveCompleteMs: 700,
     // 視点切り替え・手動テスト
     blinkMs: 100,
     passMs: 650,
@@ -472,14 +472,18 @@ $('clearEvent').onclick = () => {
     blink(render);
 };
 
-let saveStarted=0;
+// Completion feedback is visual only; the original save duration is unchanged.
+let saveCompletedUntil=0;
+const saveNow=()=>typeof shiftClock!=='undefined'?shiftClock.now():performance.now();
+window.clearSaveFeedback=()=>{saveCompletedUntil=0;window.saveTick();};
 window.saveTick=()=>{
     const pane=$('savePane');
-    if(!saveTimer){pane.hidden=true;return;}
-    pane.hidden=false;
-    const now=typeof shiftClock!=='undefined'?shiftClock.now():performance.now();
-    const percent=Math.max(0,Math.min(99,Math.floor((now-saveStarted)/config.saveMs*100)));
-    $('saveProgress').value=percent;$('savePercent').textContent=percent+'%';
+    const complete=!saveTimer&&saveCompletedUntil>saveNow();
+    pane.hidden=!saveTimer&&!complete;
+    $('saveHeading').textContent=complete?'保存完了':'保存中…';
+    $('saveMessage').textContent=complete?'業務データを保存しました。':'業務データを保存しています。';
+    $('saveSymbol').textContent=complete?'✓':'…';
+    pane.classList.toggle('save-complete',complete);
 };
 function dirtyPC() {
     return pcRemain.some((n, i) => n !== pcSaved[i]);
@@ -503,6 +507,7 @@ function drawPC() {
     $('pcSave').disabled = !!saveTimer || !dirtyPC() || !jobReady || !!window.popupIsBlocked?.();
 }
 function closePC() {
+    window.clearSaveFeedback();
     if(typeof checkoutTimer!=="undefined"&&checkoutTimer)cancelCheckout();
     window.closeInbox?.();
     pcZoomed = false;
@@ -558,7 +563,7 @@ $('pcSave').onclick = () => {
     const correctSnapshot = [...pcCorrect];
     const countsAtSave = [...config.pcCounts];
     jobApi().setSaving(true);
-    saveStarted=typeof shiftClock!=='undefined'?shiftClock.now():performance.now();
+    saveCompletedUntil=0;
     saveTimer = setTimeout(() => {
         pcSaved = snapshot.map((n,i)=>n+config.pcCounts[i]-countsAtSave[i]);
         for(const [i,id] of pcJobIds.entries())jobSnapshot[id].count=config.pcCounts[i];
@@ -566,9 +571,10 @@ $('pcSave').onclick = () => {
         savedCorrect = correctSnapshot;
         jobApi()?.setSaving(false);
         saveTimer = null;
+        saveCompletedUntil=view==='pc'&&pcZoomed&&monitorOn&&!powerOut?saveNow()+config.saveCompleteMs:0;
         syncPC();
         drawPC();
-        notify('保存完了');
+
     }, config.saveMs);
     drawPC();
 };
@@ -970,9 +976,9 @@ function popupWindow(title,text,buttons,style,close,answer){const d=document.cre
 function popupStart(event){popupCount++;popupSeen.add(event.id);popupActive={event,step:0,age:0,phase:'dialog',shown:0,interacted:false};popupNext=elapsed+popupRand(popupConfig.gapMs);popupDraw();}
 function popupChoose(){const groups=Object.keys(popupConfig.weights).map(k=>({k,events:popupEvents.filter(e=>e.id[0]===k&&!popupSeen.has(e.id))})).filter(g=>g.events.length);if(!groups.length)return null;let n=Math.random()*groups.reduce((s,g)=>s+(popupConfig.weights[g.k]*(g.k==="E"||g.k==="D"?0.25+1.5*(window.jobProgress?.()??0):1)),0);const g=groups.find(g=>(n-=(popupConfig.weights[g.k]*(g.k==="E"||g.k==="D"?0.25+1.5*(window.jobProgress?.()??0):1)))<0)||groups.at(-1);const late=typeof elapsed!=="undefined"?(window.jobProgress?.()??0):0;const weights=g.events.map(e=>{const severity=e.flood?5:e.id[0]==="D"?4:e.id[0]==="B"||e.id[0]==="C"?3:/みつけた|手遅れ|見ています|安全ではありません/.test(JSON.stringify(e))?4:1;return 0.3+Math.pow(late+.25,severity-1)*2+Math.pow(1-late,2)*(6-severity)/3;});let r=Math.random()*weights.reduce((a,b)=>a+b,0);return g.events[weights.findIndex(w=>(r-=w)<0)]||g.events.at(-1);}
 function popupAdvance(){const a=popupActive;if(!a)return;if(a.step+1<a.event.steps.length){a.step++;a.age=0;popupDraw();}else popupClear(true);}
-function popupAnswer(b){const a=popupActive;if(!a||a.phase!=='dialog')return;const s=a.event.steps[a.step];if(s.closeOnAnswer||s.cancel?.includes(b)){popupClear(true);return;}if(a.event.flood&&a.step===a.event.steps.length-1){a.phase='flood';a.age=0;a.shown=0;clearTimeout(saveTimer);saveTimer=null;cancelCheckout();jobApi()?.setSaving(true);drawPC();popupDraw();return;}if(a.step+1<a.event.steps.length)a.interacted=true;popupAdvance();}
+function popupAnswer(b){const a=popupActive;if(!a||a.phase!=='dialog')return;const s=a.event.steps[a.step];if(s.closeOnAnswer||s.cancel?.includes(b)){popupClear(true);return;}if(a.event.flood&&a.step===a.event.steps.length-1){a.phase='flood';a.age=0;a.shown=0;clearTimeout(saveTimer);saveTimer=null;window.clearSaveFeedback?.();cancelCheckout();jobApi()?.setSaving(true);drawPC();popupDraw();return;}if(a.step+1<a.event.steps.length)a.interacted=true;popupAdvance();}
 function popupFloodDraw(){const a=popupActive,layer=$('popupLayer');const count=Math.min(popupConfig.maxWindows,Math.floor(popupConfig.maxWindows*Math.pow(Math.max(0,a.age-400)/(popupConfig.floodMs-400),2.5)));while(a.shown<count){const i=a.shown++;const d=popupWindow('',a.event.flood.text,['OK'],'flood',()=>{},()=>{});d.style.left=(Math.random()*67)+'%';d.style.top=(Math.random()*70)+'%';if(i>=6){d.style.setProperty('--popup-bg',a.event.flood.bg);d.style.setProperty('--popup-fg',a.event.flood.fg);}layer.append(d);}}
-function popupCrash(){lostWork+=pcSaved.reduce((s,n,i)=>s+Math.max(0,n-pcRemain[i]),0);clearTimeout(saveTimer);saveTimer=null;cancelCheckout();pcRemain=[...pcSaved];rollbackJobs();popupActive=null;popupCrashUntil=elapsed+popupConfig.recoveryMs;syncJobPane();drawPC();popupDraw();stats();}
+function popupCrash(){lostWork+=pcSaved.reduce((s,n,i)=>s+Math.max(0,n-pcRemain[i]),0);clearTimeout(saveTimer);saveTimer=null;window.clearSaveFeedback?.();cancelCheckout();pcRemain=[...pcSaved];rollbackJobs();popupActive=null;popupCrashUntil=elapsed+popupConfig.recoveryMs;syncJobPane();drawPC();popupDraw();stats();}
 function popupTick(dt){if(powerOut){if(popupActive)popupClear();return;}if(popupCrashUntil){if(elapsed>=popupCrashUntil){popupCrashUntil=0;popupDraw();syncJobPane();drawPC();}return;}if(popupActive?.phase==='flood'){popupActive.age+=dt;popupFloodDraw();if(popupActive.age>=popupConfig.floodMs)popupCrash();return;}if(!popupVisible()){if(popupActive){popupActive.age+=dt;if(popupActive.age>=popupConfig.idleMs)popupClear();}return;}if(popupActive){const a=popupActive;a.age+=dt;const s=a.event.steps[a.step];if(a.age>=(s.ms??popupConfig.idleMs)){if(s.ms)popupAdvance();else popupClear(true);}return;}if(elapsed>=popupNext&&popupCount<popupConfig.maxEvents&&!saveTimer){const e=popupChoose();if(e)popupStart(e);}}
 // Gesture starting on a notification can still move the view; cancel synthetic button click.
 let popupGesture=null,popupSuppress=false;
@@ -1029,7 +1035,7 @@ window.checkAdditional=()=>{
 let selectedMail=null;
 function drawInbox(){const list=$('mailList'),body=$('mailBody');list.replaceChildren();for(const m of [...inbox].reverse()){const b=document.createElement('button');b.textContent=(m.read?'':'● ')+m.time+'  '+m.subject;b.classList.toggle('selected',m.id===selectedMail);b.onclick=()=>openMail(m.id);list.append(b);}body.replaceChildren();const m=inbox[selectedMail];if(!m){body.textContent='受信したメールはありません。';return;}for(const [tag,text] of [['h2',m.subject],['small','差出人：'+m.from+'　受信：'+m.time],['p',m.body],['small',m.attachment]]){if(!text)continue;const el=document.createElement(tag);el.textContent=text;body.append(el);}}
 function openMail(id){if(!inbox[id])return;selectedMail=id;inbox[id].read=true;mailQueue=mailQueue.filter(x=>x!==id);if(noticeId===id){noticeId=null;noticePausedAt=null;$('mailNotice').hidden=true;}drawInboxButton();drawInbox();}
-function openInbox(id){if(!gameActive()||!pcZoomed||powerOut||!monitorOn||saveTimer||checkoutTimer||window.popupIsBlocked?.()||window.wardenIsActive?.())return;inboxOpen=true;$('inboxPane').hidden=false;if(id!=null)openMail(id);else drawInbox();}
+function openInbox(id){if(!gameActive()||!pcZoomed||powerOut||!monitorOn||saveTimer||checkoutTimer||window.popupIsBlocked?.()||window.wardenIsActive?.())return;window.clearSaveFeedback?.();inboxOpen=true;$('inboxPane').hidden=false;if(id!=null)openMail(id);else drawInbox();}
 function closeInbox(){inboxOpen=false;selectedMail=null;$('inboxPane').hidden=true;}
 window.closeInbox=closeInbox;window.inboxIsOpen=()=>inboxOpen;window.inboxNoticeActive=()=>noticeId!==null||mailQueue.length>0;window.jobNightFraction=()=>window.jobProgress();
 $('inboxButton').onclick=()=>inboxOpen?closeInbox():openInbox();$('inboxClose').onclick=closeInbox;
@@ -1064,7 +1070,7 @@ window.inboxTick=()=>{
     }
     if(noticeId!==null)$('mailNotice').hidden=false;
 };
-window.beginCheckout=()=>{closeInbox();checkoutStarted=checkoutNow();$('checkoutHeading').textContent='退勤処理中…';$('checkoutInstruction').textContent='処理が完了するまで画面を移動しないでください。';$('checkoutProgress').hidden=$('checkoutPercent').hidden=$('checkoutCancel').hidden=false;$('checkoutProgress').value=0;$('checkoutPercent').textContent='0%';$('checkoutText').textContent='業務データを確認しています。';$('checkoutPane').hidden=false;};
+window.beginCheckout=()=>{window.clearSaveFeedback?.();closeInbox();checkoutStarted=checkoutNow();$('checkoutHeading').textContent='退勤処理中…';$('checkoutInstruction').textContent='処理が完了するまで画面を移動しないでください。';$('checkoutProgress').hidden=$('checkoutPercent').hidden=$('checkoutCancel').hidden=false;$('checkoutProgress').value=0;$('checkoutPercent').textContent='0%';$('checkoutText').textContent='業務データを確認しています。';$('checkoutPane').hidden=false;};
 window.hideCheckout=()=>{$('checkoutPane').hidden=true;checkoutCancelledView=false;};$('checkoutCancel').onclick=cancelCheckout;
 window.checkoutTick=()=>{if($('checkoutPane').hidden||!checkoutTimer)return;const t=checkoutNow()-checkoutStarted;if(t>=config.additionalCheckoutMs&&window.checkAdditional())return;const v=t<10000?Math.min(98,Math.floor(t/100)):99;$('checkoutProgress').value=v;$('checkoutPercent').textContent=v+'%';$('checkoutText').textContent=t<3000?'業務データを確認しています。':t<6000?'勤務記録を送信しています。':t<10000?'退勤許可を取得しています。':'サーバーからの応答を待っています。';};
 window.clearPresentation=()=>{const o=$('deathOverlay');o.hidden=false;o.className='black';const msg=document.createElement('div');msg.className='clearMessage';msg.textContent='退勤処理完了\n本日の勤務、お疲れ様でした。';o.append(msg);deathAfter(2000,()=>{msg.textContent='シャットダウンしています…';});deathAfter(4000,()=>msg.remove());deathAfter(7000,()=>showResult('clear'));};

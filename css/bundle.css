@@ -678,7 +678,7 @@ main{container-type:size}.stage{width:min(100cqw,177.7778cqh);max-height:100%;ma
 #inboxButton{position:relative}#inboxBadge{position:absolute;right:-4px;top:-6px;min-width:16px;height:16px;padding:0 3px;display:grid;place-items:center;border-radius:9px;background:#a83333;color:#fff;font:bold 10px system-ui;line-height:1;box-shadow:0 1px 3px #0008;pointer-events:none}
 
 #savePane{position:absolute;inset:var(--popup-top,44px) 0 0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(4px,1.5vh,12px);padding:12px;background:#c9d3d6;color:#243940;text-align:center;font:14px system-ui,sans-serif;touch-action:none}
-#savePane h2,#savePane p{margin:0}#savePane h2{font-size:clamp(16px,3.5vh,24px)}#savePane small{font-size:10px;letter-spacing:.07em;color:#516b75}#saveProgress{width:70%;height:22px;accent-color:#527b75}#savePercent{font-size:18px;font-variant-numeric:tabular-nums}
+#savePane h2,#savePane p{margin:0}#savePane h2{font-size:clamp(16px,3.5vh,24px)}#savePane small{font-size:10px;letter-spacing:.07em;color:#516b75}#saveSymbol{display:grid;place-items:center;width:clamp(30px,8vh,52px);aspect-ratio:1;border:2px solid #81979d;border-radius:50%;font-size:clamp(20px,5vh,32px);line-height:1;color:#46636d}#savePane.save-complete #saveSymbol{border-color:#527b75;color:#416d62}
 #checkoutPane h2{font-size:clamp(16px,3.5vh,24px)}
 /* Override old wrap rule loaded after the integration stylesheet. */
 #jobPane[data-mode="PC"] .job-toolbar{flex-wrap:nowrap}
