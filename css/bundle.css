@@ -614,10 +614,19 @@ main{container-type:size}.stage{width:min(100cqw,177.7778cqh);max-height:100%;ma
 #foodDetail.food-dark #foodImage,#eatPanel.food-dark #eatImage{filter:brightness(.24) saturate(.4)}
 #eatImage{height:min(40%,160px);max-width:45%;object-fit:contain;filter:brightness(.8);pointer-events:none}
 #fatigueOverlay{position:absolute;inset:0;z-index:40;pointer-events:none;overflow:hidden;}
+#fatigueOverlay.optical-fatigue{backdrop-filter:blur(var(--fatigue-blur,0px));-webkit-backdrop-filter:blur(var(--fatigue-blur,0px));background:rgba(192,201,193,var(--fatigue-mist,0));}
+/* A single offset composite of the actual scene, including the iframe. No cloned input or text. */
+main:has(#fatigueOverlay.focus-disturbed) > #stage:not(.breaker-flicker),main:has(#fatigueOverlay.focus-disturbed) > #jobPane,main:has(#fatigueOverlay.focus-disturbed) > #cameraPane{filter:url(#fatigueDouble)}
+
+@media(prefers-reduced-motion:reduce){main:has(#fatigueOverlay.focus-disturbed) > #stage:not(.breaker-flicker),main:has(#fatigueOverlay.focus-disturbed) > #jobPane,main:has(#fatigueOverlay.focus-disturbed) > #cameraPane{filter:none}}
+#fatigueHint{position:absolute;top:5px;left:50%;transform:translateX(-50%);max-width:88%;z-index:41;pointer-events:none;text-align:center;font-size:clamp(10px,2.5vh,13px);color:#d5ddd3;text-shadow:0 1px 4px #000,0 0 5px #000;background:#101917c9;border-radius:3px;padding:3px 7px;}
+#fatigueHint:empty{display:none}
+#fatigueRubArea{display:inline-flex;align-items:center;justify-content:center;min-width:145px;min-height:24px;border-bottom:1px solid transparent;touch-action:none;user-select:none;-webkit-user-select:none;white-space:nowrap;}
+#fatigueRubArea.rub-ready{color:#c5d3c8;cursor:ew-resize;border-bottom:1px solid #78877e;}
 #fatigueOverlay::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse farthest-corner at center,transparent 28%,rgba(0,0,0,.33) 65%,#000 100%);opacity:var(--fatigue-shade,0);transition:opacity .3s}
 .fatigueLid{position:absolute;left:0;right:0;height:51%;background:#000;transform:scaleY(0)}.fatigueLid.top{top:0;transform-origin:top}.fatigueLid.bottom{bottom:0;transform-origin:bottom}
 #fatigueOverlay.blinking .fatigueLid{animation:fatigueBlink var(--fatigue-duration,500ms) ease-in-out both}
-@keyframes fatigueBlink{0%,100%{transform:scaleY(0)}42%,58%{transform:scaleY(1)}}
+@keyframes fatigueBlink{0%,100%{transform:scaleY(0)}36%,64%{transform:scaleY(1)}}
 .sleepSetting{font-size:12px;color:#b5c2bc}
 .stage:has(#foodDetail:not([hidden])){touch-action:none}
 

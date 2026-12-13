@@ -87,14 +87,16 @@ const config = {
     pauseResumeMs: 1000, nightMs: 1200000, coffeeMs:3000, foodMs:6000, coffeeCost:180, foodCost:250, checkoutMs:15000, additionalCheckoutMs:12000, additionalCancelDelayMs:1500, additionalOpenDelayMs:1500, additionalPC:[8,6,5,5], additionalPaper:[6,8,5,5],
     basePay:8000, speedPay:6000, qualityPay:3000, errorCostPerPercent:100,
     fatigueBands: [
-        {min:0, interval:[0,0],duration:[0,0],shade:0},
-        {min:40,interval:[30000,50000],duration:[200,350],shade:0},
-        {min:60,interval:[18000,30000],duration:[350,600],shade:.20},
-        {min:75,interval:[8000,18000],duration:[600,1000],shade:.35},
-        {min:90,interval:[3000,8000],duration:[1000,1600],shade:.55},
+        {min:0, interval:[0,0],duration:[0,0],shade:0, blur:0, mist:0, recovery:0, ghost:0},
+        {min:35,interval:[30000,50000],duration:[200,350],shade:.04,blur:.45,mist:.035,recovery:30000,ghost:0},
+        {min:55,interval:[18000,30000],duration:[350,600],shade:.12,blur:.85,mist:.06,recovery:20000,ghost:1},
+        {min:75,interval:[8000,18000],duration:[600,1000],shade:.25,blur:1.35,mist:.09,recovery:10000,ghost:2},
+        {min:90,interval:[3000,8000],duration:[1000,1600],shade:.40,blur:1.9,mist:.12,recovery:4000,ghost:3},
     ],
+    fatigueRub:{strokePx:24, strokes:4, maxMs:2200, verticalPx:45, clarity:.9, focusInterval:[7000,13000],focusMs:1700},
     // 看守：共通接近値の段階、再出現間隔・滞在時間（ms）
     audit:{correctRelief:1,errorCost:3,warning:15,threshold:30,penalty:5,finalWarning:75,timeStart:4/6},
+    wardenMinGapMs:3000, // 通常出現終了後の最低再出現間隔
     wardenBands:[
         {min:0,interval:[70000,100000],stay:[2000,2500]},
         {min:20,interval:[45000,65000],stay:[1500,2000]},
@@ -247,22 +249,56 @@ function consume(k) {
     $('eatImage').src=A[k==='coffee'?'coffee':'onigiri'];syncFoodLight();
     updateEating((typeof shiftClock!=='undefined'?shiftClock.now():performance.now()));
 }
-function updateEating(now){if(!eating)return; const p=Math.min(1,(now-eating.start)/eating.duration);$('eatProgress').value=p; if(p<1)return;const k=eating.kind;cancelEating();if(k==='coffee'){sleep=Math.max(0,sleep-config.coffeeEffect);resetSleepEffects();}else foodUntil=(typeof shiftClock!=='undefined'?shiftClock.dateNow():Date.now())+config.foodDuration*1000;notify(k==='coffee'?'コーヒーを飲んだ':'食事完了');render();}
+function updateEating(now){if(!eating)return; const p=Math.min(1,(now-eating.start)/eating.duration);$('eatProgress').value=p; if(p<1)return;const k=eating.kind;cancelEating();if(k==='coffee'){sleep=Math.max(0,sleep-config.coffeeEffect);resetSleepEffects(false);}else foodUntil=(typeof shiftClock!=='undefined'?shiftClock.dateNow():Date.now())+config.foodDuration*1000;notify(k==='coffee'?'コーヒーを飲んだ':'食事完了');render();}
 function cancelEating(){eating=null;$('eatPanel').hidden=true;closeFood();}
 
-// Visual-only fatigue. Never changes lighting, input, or monster safety checks.
+// Visual fatigue only: never changes actual sleep, lighting, or monster safety.
 let sleepBlinkAt=0,sleepBlinkEnd=0,sleepBand=-1;
+let focusAt=0,focusEnd=0,rubAt=-Infinity,rubClarity=0,rubGesture=null,hintUntil=0,highestSleepBand=0;
+const fatigueNow=()=>typeof shiftClock!== 'undefined'?shiftClock.now():performance.now();
 function fatigueBand(value){return config.fatigueBands.map(b=>value>=b.min).lastIndexOf(true);}
-function resetSleepEffects(){sleepBlinkAt=sleepBlinkEnd=0;sleepBand=-1;const o=$('fatigueOverlay');o.classList.remove('blinking');o.style.setProperty('--fatigue-shade','0');}
+function randomBetween(range){return range[0]+Math.random()*(range[1]-range[0]);}
+function fatigueVisual(b,now){
+    const clarity=b.recovery?rubClarity*Math.max(0,1-(now-rubAt)/b.recovery):0;
+    const focus=focusEnd>now?b.ghost:0;
+    return {shade:b.shade*(1-clarity*.65),blur:(b.blur+focus*.18)*(1-clarity),mist:b.mist*(1-clarity)*((dark||powerOut)? .25:1),ghost:focus*(1-clarity)};
+}
+let lastFatigueVisual='';
+function setFatigueVisual(v){const key=Object.values(v).map(n=>n.toFixed(2)).join('/');if(key===lastFatigueVisual)return;lastFatigueVisual=key;const o=$('fatigueOverlay');for(const [k,n] of Object.entries(v))o.style.setProperty('--fatigue-'+k,k==='blur'||k==='ghost'?n.toFixed(2)+'px':String(Number(n.toFixed(3))));o.classList.toggle('focus-disturbed',v.ghost>=.4);o.classList.toggle('optical-fatigue',v.blur>=.02||v.mist>=.002);$('fatigueOffset').setAttribute('dx',v.ghost.toFixed(2));$('fatigueOffset').setAttribute('dy',(v.ghost*.35).toFixed(2));}
+function cancelFatigueGesture(){rubGesture=null;}
+function resetSleepEffects(full=true){
+    sleepBlinkAt=sleepBlinkEnd=focusAt=focusEnd=0;sleepBand=-1;rubAt=-Infinity;rubClarity=0;cancelFatigueGesture();hintUntil=0;
+    if(full)highestSleepBand=0;
+    $('fatigueOverlay').classList.remove('blinking');setFatigueVisual({shade:0,blur:0,mist:0,ghost:0});
+    $('fatigueHint').textContent='';$('fatigueRubArea').textContent='フリックで視点移動';$('fatigueRubArea').classList.remove('rub-ready');$('fatigueRubArea').tabIndex=-1;
+}
+function fatigueCanRub(){return gameActive()&&!defeated&&!$('app').inert&&!eating&&fatigueBand(sleep)>0;}
+function fatigueRub(now){if(!fatigueCanRub())return false;rubAt=now;rubClarity=config.fatigueRub.clarity;focusEnd=0;focusAt=now+randomBetween(config.fatigueRub.focusInterval);return true;}
+// Count complete alternating strokes, not pointer events or tiny movements.
+function fatigueStroke(s,x,y,now){const c=config.fatigueRub;if(now-s.start>c.maxMs||Math.abs(y-s.y)>c.verticalPx)return -1;
+    const dx=x-s.anchor;if(Math.abs(dx)<c.strokePx)return s.count;
+    const dir=Math.sign(dx);if(dir!==s.dir){s.dir=dir;s.count++;}s.anchor=x;return s.count;
+}
 function updateSleepEffects(now){
     const o=$('fatigueOverlay'),i=fatigueBand(sleep),b=config.fatigueBands[i];
-    o.style.setProperty('--fatigue-shade',String(b.shade));
-    if(i!==sleepBand){sleepBand=i;sleepBlinkAt=now+randomBetween(b.interval);}
+    if(i!==sleepBand){sleepBand=i;sleepBlinkAt=now+randomBetween(b.interval);focusAt=now+randomBetween(config.fatigueRub.focusInterval);focusEnd=0;
+        if(i>highestSleepBand){highestSleepBand=i;$('fatigueHint').textContent=['','少し目が疲れてきた。画面下を左右にこすると楽になりそうだ。','画面に焦点が合わない。','まぶたが重い。','このままでは眠ってしまう。'][i];hintUntil=now+3500;}}
+    if(hintUntil&&now>=hintUntil){$('fatigueHint').textContent='';hintUntil=0;}
+    if(!fatigueCanRub())cancelFatigueGesture();
+    const area=$('fatigueRubArea'),label=i>0?'← 目をこする →':'フリックで視点移動';if(area.textContent!==label){area.classList.toggle('rub-ready',i>0);area.textContent=label;area.tabIndex=i>0?0:-1;}
+    if(b.ghost&&now>=focusAt){focusEnd=now+config.fatigueRub.focusMs;focusAt=focusEnd+randomBetween(config.fatigueRub.focusInterval);}
+    setFatigueVisual(fatigueVisual(b,now));
     if(sleepBlinkEnd&&now>=sleepBlinkEnd){o.classList.remove('blinking');sleepBlinkEnd=0;}
     if(i===0){o.classList.remove('blinking');sleepBlinkEnd=0;return;}
     if(!sleepBlinkEnd&&now>=sleepBlinkAt){const duration=randomBetween(b.duration);o.style.setProperty('--fatigue-duration',duration+'ms');o.classList.remove('blinking');void o.offsetWidth;o.classList.add('blinking');sleepBlinkEnd=now+duration;sleepBlinkAt=sleepBlinkEnd+randomBetween(b.interval);}
 }
-function randomBetween(range){return range[0]+Math.random()*(range[1]-range[0]);}
+// Dedicated footer surface: never steals gestures from the desk or either iframe.
+const fatigueSurface=$('fatigueRubArea');
+fatigueSurface.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0||!fatigueCanRub())return;rubGesture={id:e.pointerId,start:fatigueNow(),anchor:e.clientX,y:e.clientY,dir:0,count:0};fatigueSurface.setPointerCapture(e.pointerId);});
+fatigueSurface.addEventListener('pointermove',e=>{if(!rubGesture||rubGesture.id!==e.pointerId)return;if(!fatigueCanRub()){cancelFatigueGesture();return;}const n=fatigueStroke(rubGesture,e.clientX,e.clientY,fatigueNow());if(n<0)cancelFatigueGesture();else if(n>=config.fatigueRub.strokes){fatigueRub(fatigueNow());cancelFatigueGesture();}});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])fatigueSurface.addEventListener(event,e=>{if(rubGesture?.id===e.pointerId)cancelFatigueGesture();});
+// Keyboard alternative for users who cannot perform a repeated pointer gesture.
+fatigueSurface.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){if(e.repeat||!fatigueCanRub())return;e.preventDefault();const now=fatigueNow();if(!rubGesture||rubGesture.id!=='keyboard'||now-rubGesture.start>config.fatigueRub.maxMs)rubGesture={id:'keyboard',start:now,dir:0,count:0};const d=e.key==='ArrowLeft'?-1:1;if(d!==rubGesture.dir){rubGesture.dir=d;rubGesture.count++;}if(rubGesture.count>=config.fatigueRub.strokes){fatigueRub(now);cancelFatigueGesture();}}});
 $('sleepGaugeSetting').onchange=()=>stats();
 
 // UI bridge: iframe isolates mini-game CSS and pointer gestures from desk navigation.
@@ -866,7 +902,7 @@ function startNight(){
     });
 }
 $('startNight').onclick=startNight;$('rejoin').onclick=startNight;$('returnTitle').onclick=()=>{resetDeathPresentation();$('resultScreen').hidden=true;$('titleScreen').hidden=false;nightState='title';window.menuEnter?.();};
-$('checkout').onclick=()=>{if(!gameActive()||remaining()||dirtyPC()||saveTimer||powerOut||!monitorOn||checkoutTimer||window.popupIsBlocked?.())return;jobApi()?.setSaving(true);window.beginCheckout?.();checkoutTimer=setTimeout(()=>{if(window.checkAdditional?.())return;checkoutTimer=null;if(gameActive()&&!remaining()&&!dirtyPC()&&!powerOut&&monitorOn&&view==='pc'&&pcZoomed){const effective=elapsed+Math.max(0,(typeof shiftClock!=='undefined'?shiftClock.now():performance.now())-lastTick);const reason=window.wardenDeathReason?.(effective)||(effective>=config.nightMs?'timeout':null);if(reason){endNight(reason);return;}freezeNight();if(window.clearPresentation)window.clearPresentation();else showResult('clear');}else cancelCheckout();},config.checkoutMs);updateCheckout();};
+$('checkout').onclick=()=>{if(!gameActive()||remaining()||dirtyPC()||saveTimer||powerOut||!monitorOn||checkoutTimer||window.popupIsBlocked?.())return;jobApi()?.setSaving(true);window.beginCheckout?.();checkoutTimer=setTimeout(()=>{if(window.checkAdditional?.())return;checkoutTimer=null;if(gameActive()&&!remaining()&&!dirtyPC()&&!powerOut&&monitorOn&&view==='pc'&&pcZoomed){const effective=elapsed+Math.max(0,(typeof shiftClock!=='undefined'?shiftClock.now():performance.now())-lastTick);const reason=window.wardenDeathReason?.(effective)||(effective>=config.nightMs?'timeout':null);if(reason){elapsed=Math.min(config.nightMs,effective);endNight(reason);return;}freezeNight();if(window.clearPresentation)window.clearPresentation();else showResult('clear');}else cancelCheckout();},config.checkoutMs);updateCheckout();};
 setInterval(()=>{if(!gameActive())return;const now=(typeof shiftClock!=='undefined'?shiftClock.now():performance.now()),dt=Math.max(0,now-lastTick);lastTick=now;elapsed=Math.min(config.nightMs,elapsed+dt);sleep=Math.min(100,sleep+sleepGain(dt,dark||powerOut,(typeof shiftClock!=='undefined'?shiftClock.dateNow():Date.now())<foodUntil));const reason=window.wardenDeathReason?.()||(elapsed>=config.nightMs?'timeout':null);if(reason){endNight(reason);return;}if(sleep>=100){endNight('sleep');return;}window.wardenTick?.();window.inboxTick?.();window.checkoutTick?.();window.saveTick?.();window.popupUpdate?.(dt);updateEating(now);updateSleepEffects(now);stats();},100);
 $('cameraBlack').addEventListener('pointerdown',e=>gesture=[e.clientX,e.clientY]);$('cameraBlack').addEventListener('pointerup',e=>{if(gesture&&gesture[1]-e.clientY>35)change('pc');gesture=null;});
 
@@ -895,11 +931,12 @@ window.wardenDeathReason=(ms=elapsed)=>window.wardenValue(ms)>=100?(ms>=config.n
 
 // Deadline apparition. Separate from fatigue and the three CCTV agents.
 let wardenActive=false,wardenNext=Infinity,wardenBand=-1,wardenTimers=[],wardenOwnsInput=false;
+let wardenVisitEnded=false,wardenCooldownUntil=0;
 const wardenRange=range=>range[0]+Math.random()*(range[1]-range[0]);
 function wardenAfter(ms,fn){wardenTimers.push(setTimeout(fn,ms));}
 function wardenClearTimers(){wardenTimers.forEach(clearTimeout);wardenTimers=[];}
 function wardenRelease(){wardenClearTimers();wardenActive=false;$('wardenOverlay').hidden=true;$('wardenOverlay').className='';if(wardenOwnsInput&&gameActive())$('app').inert=false;wardenOwnsInput=false;}
-window.wardenReset=()=>{wardenRelease();wardenBand=-1;wardenNext=Infinity;};
+window.wardenReset=()=>{wardenRelease();wardenBand=-1;wardenNext=Infinity;wardenVisitEnded=false;wardenCooldownUntil=0;};
 window.wardenIsActive=()=>wardenActive;
 function wardenPose(height,top){const s=$('wardenFigure').style;s.setProperty('--warden-height',height+'%');s.setProperty('--warden-top',top+'%');}
 function wardenShow(cls){const o=$('wardenOverlay');o.hidden=false;o.className=cls;}
@@ -910,16 +947,28 @@ function wardenVisit(stay){
     const h=11+108*Math.pow(closeness,1.65);
     wardenPose(h,43-24*Math.pow(closeness,1.25));
     wardenShow('closing');
-    wardenAfter(180,()=>{wardenShow('opening');wardenAfter(150,()=>{wardenShow('hall');wardenAfter(stay,()=>{wardenShow('hallClosing');wardenAfter(140,()=>{wardenShow('returning');wardenAfter(140,wardenRelease);});});});});
+    wardenAfter(180,()=>{wardenShow('opening');wardenAfter(150,()=>{wardenShow('hall');wardenAfter(stay,()=>{wardenShow('hallClosing');wardenAfter(140,()=>{wardenShow('returning');wardenAfter(140,()=>{wardenRelease();wardenVisitEnded=true;});});});});});
 }
 window.wardenTick=()=>{
     const value=window.wardenValue();
     let band=-1;for(let i=0;i<config.wardenBands.length;i++)if(value>config.wardenBands[i].min)band=i;
     if(band<0)return;const b=config.wardenBands[band];
-    if(band!==wardenBand){wardenNext=elapsed;wardenBand=band;}
+    // Start the cooldown on the first tick after the entire visit ends.
+    // This avoids using a stale elapsed value inside the animation timer.
+    if(wardenVisitEnded){
+        wardenVisitEnded=false;
+        wardenCooldownUntil=elapsed+config.wardenMinGapMs;
+        wardenNext=elapsed+wardenRange(config.wardenBands[wardenBand].interval);
+    }
+    if(band!==wardenBand){
+        wardenBand=band;
+        // An ongoing visit already satisfies the stage-change apparition.
+        // Otherwise request one visit, but never bypass the cooldown.
+        if(!wardenActive)wardenNext=Math.max(elapsed,wardenCooldownUntil);
+    }
     // Do not interrupt an already active attack, nor the middle of a view transition.
-    if(wardenActive||encounter||(typeof eating!=='undefined'&&eating)||$('blink').classList?.contains('closed')||elapsed<wardenNext)return;
-    const stay=wardenRange(b.stay);wardenNext=elapsed+stay+610+wardenRange(b.interval);wardenVisit(stay);
+    if(wardenActive||encounter||(typeof eating!=='undefined'&&eating)||$('blink').classList?.contains('closed')||elapsed<wardenNext||elapsed<wardenCooldownUntil)return;
+    const stay=wardenRange(b.stay);wardenNext=Infinity;wardenVisit(stay);
 };
 window.wardenDeath=(reason="timeout")=>{
     wardenClearTimers();wardenActive=true;wardenPose(135,14);wardenShow('black');
@@ -1090,7 +1139,7 @@ function menuOdds(seconds){return seconds<10?[0,0,0]:seconds<30?[.1,0,0]:seconds
 
 (()=>{
  const el=id=>document.getElementById(id), scene=el('titleScene'), home=el('titleHome'), panels=['manualPanel','settingsPanel','developerPanel'];
- const defaults={masterVolume:'100',menuJobSound:'1',ambientCaptionSetting:'1',sleepGaugeSetting:'1',breakerMode:'persistent',menuEffects:'1',menuFrequency:'normal'};
+ const defaults={masterVolume:'100',menuJobSound:'1',ambientCaptionSetting:'1',sleepGaugeSetting:'0',breakerMode:'persistent',menuEffects:'1',menuFrequency:'normal'};
  let entered=(typeof shiftClock!=='undefined'?shiftClock.now():performance.now()), active=null, endTimer=null, last=null, cooldown=0, rare=false, panel=null, result=null, hold=null, held=false, pointer=null, blockedClick=false;
  const store=(id,v)=>{try{localStorage.setItem(id==='ambientCaptionSetting'?'overtime.ambientCaption':'overtime.menu.'+id,v);}catch(_){}};
  const load=id=>{try{return localStorage.getItem(id==='ambientCaptionSetting'?'overtime.ambientCaption':'overtime.menu.'+id)??defaults[id];}catch(_){return defaults[id];}};
@@ -1131,7 +1180,7 @@ render();
  function syncSettings(){$('pauseVolume').value=$('masterVolume').value;$('pauseVolumeValue').textContent=$('masterVolume').value+'%';$('pauseSound').checked=$('menuJobSound').checked;$('pauseSubtitle').checked=$('ambientCaptionSetting').checked;}
  function setSetting(source,target,event){$(target).value=$(source).value;if($(source).type==='checkbox')$(target).checked=$(source).checked;$(target).dispatchEvent(new Event(event,{bubbles:true}));syncSettings();}
  $('pauseVolume').oninput=()=>setSetting('pauseVolume','masterVolume','input');$('pauseSound').onchange=()=>setSetting('pauseSound','menuJobSound','change');$('pauseSubtitle').onchange=()=>setSetting('pauseSubtitle','ambientCaptionSetting','change');
- function enter(){if(!gameActive()||defeated||paused)return;paused=true;priorInert=$('app').inert;focusBefore=document.activeElement;clock.pause();for(const f of frames())f.shiftClock?.pause();jobApi()?.cancelGesture?.();gesture=null;toolbarFlick=null;$('app').inert=true;audio(false);$('pauseTime').textContent=clockText();$('pauseWork').textContent=`${totalJobs()-remaining()} / ${totalJobs()}`;$('pauseProgress').max=totalJobs();$('pauseProgress').value=totalJobs()-remaining();page('home');overlay.hidden=false;button.hidden=true;$('pauseResume').focus();}
+ function enter(){if(!gameActive()||defeated||paused)return;paused=true;priorInert=$('app').inert;focusBefore=document.activeElement;clock.pause();for(const f of frames())f.shiftClock?.pause();jobApi()?.cancelGesture?.();gesture=null;toolbarFlick=null;cancelFatigueGesture();$('app').inert=true;audio(false);$('pauseTime').textContent=clockText();$('pauseWork').textContent=`${totalJobs()-remaining()} / ${totalJobs()}`;$('pauseProgress').max=totalJobs();$('pauseProgress').value=totalJobs()-remaining();page('home');overlay.hidden=false;button.hidden=true;$('pauseResume').focus();}
  function unfreeze(restoreInput=true){for(const f of frames())f.shiftClock?.resume();clock.resume();audio(true);paused=false;resuming=false;overlay.classList.remove('resuming');overlay.hidden=true;if(restoreInput){$('app').inert=priorInert;button.hidden=false;try{focusBefore?.focus({preventScroll:true});}catch(_){}}}
  function cancelResume(){if(resumeTimer!==null)clock.realClear(resumeTimer);resumeTimer=null;resuming=false;overlay.classList.remove('resuming');page('home');}
  function resume(){if(!paused||resuming||document.hidden)return;resuming=true;overlay.classList.add('resuming');resumeTimer=clock.realSet(()=>{resumeTimer=null;if(document.hidden){cancelResume();return;}unfreeze();},config.pauseResumeMs);}
