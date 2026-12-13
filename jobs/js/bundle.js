@@ -432,18 +432,45 @@ const OVERSEAS_PC_RARE={
  ],
  product:[['輸入時計','06:00以降の動作保証なし',1],['社員証ケース（本人付属）','内容物を分離しないこと',0],['業務用記憶媒体','前任者の記憶を含む',1],['社員用栄養補給剤','睡眠の代替として使用',2],['非常用社員','開封後すぐに勤務可能',0]]
 };
-// Independent overseas PC plan. Extra encounters use the existing rare accounting.
+// Paper materials use the same fields for both ordinary and anomalous documents.
+const OVERSEAS_PAPER_DATA={
+ stamp:[['経費精算申請書','現地会議費','記録保管済み'],['設備修理申請書','照明の故障','夜間作業予定'],['備品交換申請書','品質の低下','旧品回収あり'],['通信費申請書','支部間の連絡','利用記録添付'],['出張経費申請書','本社への訪問','現地精算分'],['宿泊費申請書','出張先での滞在','予約記録参照'],['配送費申請書','交換品の発送','受領確認済み'],['社員証再発行申請書','印字の劣化','旧証返却予定']],
+ receipt:[[['国際航空券','国際航空サービス'],['空港鉄道乗車券','空港鉄道'],['タクシー代','中央交通'],['連絡バス運賃','空港交通'],['帰路変更手数料','国際航空サービス']], [['コピー用紙','国際文具商会'],['ボールペン','青葉文具'],['ファイル','国際文具商会'],['梱包テープ','物流用品店'],['封筒','青葉文具']], [['昼食代','支部食堂'],['夕食代','支部食堂'],['弁当代','現地弁当店'],['朝食代','空港食堂'],['飲料代','現地食品店']], [['ホテル宿泊代','国際ホテル'],['宿泊施設利用料','中央宿泊施設'],['宿泊延長料','国際ホテル'],['一泊利用料','港湾ホテル'],['宿泊予約変更料','中央宿泊施設']], [['国際小包送料','国際配送'],['貨物配送代','中央物流'],['返送料','国際配送'],['書類配送費','支部配送'],['交換品送料','中央物流']], [['業務用SIM通信料','国際通信'],['国際電話料金','中央通信'],['通信回線利用料','国際通信'],['海外通話料','中央通信'],['データ通信費','支部通信']]],
+ invoice:[['業務用端末','指定席へ納品'],['交換用照明','旧品回収あり'],['社員証ケース','本人へ配布'],['記録用媒体','初期化済み'],['作業用制服','現地サイズ確認済み'],['保管用ケース','開封せず保管'],['会議用椅子','引渡予定 06:00'],['予備鍵','管理者へ引渡し'],['梱包資材','本社倉庫向け'],['交換ケーブル','旧品廃棄予定'],['業務用時計','現地時刻に調整'],['保守用部品','回収対象は別紙']],
+ folder:[['注文内容を記録。','責任者の承認済み。','指定先へ発送済み。','入金記録を確認。','取引記録を保管。'],['交換品の数量を確認。','旧品回収を承認。','交換品を発送。','精算記録を確認。','旧品の記録を閉じる。'],['本社向け依頼を受付。','支部責任者が承認。','本社へ資料を送付。','費用の入金を確認。','処理結果を保管。']]
+};
+const OVERSEAS_PAPER_RARE={
+ stamp:[['勤務者交換申請書','品質の低下','旧勤務者は回収'],['帰宅経費申請書','勤務場所からの離脱','一名分のみ申請可'],['時差修正申請書','勤務時間の超過','本日を再使用'],['社員証再発行申請書','顔の不一致','旧社員も返却'],['通信費申請書','前任者への連絡','死亡後の利用分']],
+ receipt:[['帰路取消手数料','国際航空サービス',0],['社員保管用ケース','国際文具商会',1],['勤務者用食事（最終）','支部食堂',2],['宿泊費（0泊）','国際ホテル',3],['前任者返送料','国際配送',4],['故人との通話料','国際通信',5]],
+ invoice:[['夜間勤務者','現在の勤務席へ納品'],['交換用社員証','本人を含む'],['退勤許可証','使用期限 06:00'],['業務用記憶媒体','前任者の記憶を含む']],
+ folder:[['必要人数は一名。','同一番号の使用を承認。','日本本社へ人員を発送。','人員の代金を確認。','本人には採用と通知。'],['予備社員の注文を受付。','旧勤務者の回収を承認。','指定席へ交換品を発送。','旧勤務者の精算を確認。','旧勤務者の記録を閉じる。'],['本日の延長を依頼。','同じ日付の使用を承認。','本日分を本社へ送付。','追加勤務の精算を確認。','明日への移行を保留。']]
+};
+function decorateOverseasPaper(id,q){
+ const data=OVERSEAS_PAPER_DATA[id];if(!data)return q;
+ if(id==='stamp'){const [title,reason,note]=pick(data);return {...q,title,reason,note};}
+ if(id==='receipt'){const [item,issuer]=pick(data[q.a]);return {...q,item,issuer};}
+ if(id==='invoice'){const [item,note]=pick(data);return {...q,item,note};}
+ const texts=pick(data);return {...q,cards:q.cards.map((c,i)=>({...c,body:texts[i]}))};
+}
+function overseasPaperRareQuestion(id,index){const q=overseasQuestion(id),a=OVERSEAS_PAPER_RARE[id][index];
+ if(id==='stamp')Object.assign(q,{title:a[0],reason:a[1],note:a[2]});
+ if(id==='receipt')Object.assign(q,{item:a[0],issuer:a[1],a:a[2]});
+ if(id==='invoice')Object.assign(q,{item:a[0],note:a[1]});
+ if(id==='folder')q.cards=q.cards.map((c,i)=>({...c,body:a[i]}));
+ return {...q,rare:true};
+}
+// Shared overseas PC/paper plan; total rarity budget stays unchanged. Extra encounters use the existing rare accounting.
 // Seen state is shift-local (not rolled back by a PC outage).
 const OVERSEAS_PC_RARE_COUNTS=[40,50,10];
 let overseasRarePlan={},overseasRareSeen=new Set();
 function resetOverseasRare(){overseasRarePlan={};overseasRareSeen=new Set();}
-function planOverseasRare(){resetOverseasRare();let r=Math.random()*100,n=0;while(n<2&&r>=OVERSEAS_PC_RARE_COUNTS[n])r-=OVERSEAS_PC_RARE_COUNTS[n++];const pool=shuffleOverseas(['sales','mail','compare','product']);if(new URLSearchParams(location.search).get('rare')==='1')n=4;for(const id of pool.slice(0,n)){const s=state[id],remaining=s.count-s.done;if(remaining>=3)overseasRarePlan[id]={at:s.done+rand(2,remaining-1),index:rand(0,OVERSEAS_PC_RARE[id].length-1)};}}
+function planOverseasRare(){resetOverseasRare();let r=Math.random()*100,n=0;while(n<2&&r>=OVERSEAS_PC_RARE_COUNTS[n])r-=OVERSEAS_PC_RARE_COUNTS[n++];const pool=shuffleOverseas(['sales','mail','compare','product','stamp','receipt','invoice','folder']);if(new URLSearchParams(location.search).get('rare')==='1')n=8;for(const id of pool.slice(0,n)){const s=state[id],remaining=s.count-s.done;if(remaining>=3)overseasRarePlan[id]={at:s.done+rand(2,remaining-1),index:rand(0,(OVERSEAS_PC_RARE[id]||OVERSEAS_PAPER_RARE[id]).length-1)};}}
 function overseasPCDecoration(id,q){if(id==='sales'){const [item,note]=pick(OVERSEAS_SALES_DATA);return {docNo:String(rand(1000,999999)).padStart(6,'0'),item,note,...q};}if(id==='compare')return {docTitle:'取引管理',...q};if(id==='product')return {...q,supplier:BRANCHES[rand(0,2)]+'支部'};return q;}
-function overseasRareQuestion(id,index){const a=OVERSEAS_PC_RARE[id][index],q=id==='mail'?{time:'--:--',answers:[-1,-1]}:overseasQuestion(id);switch(id){case 'sales':Object.assign(q,{item:a[0],note:a[1]});break;case 'mail':Object.assign(q,{dept:a[0],a:a[1],subject:a[2],from:a[3],body:a[4]});break;case 'compare':Object.assign(q,JSON.parse(JSON.stringify(a)),{bad:[],marked:[]});q.rows.forEach((r,i)=>r.forEach((v,j)=>{if(v!==q.copy[i][j])q.bad.push(i*2+j);}));break;case 'product':Object.assign(q,{name:a[0],note:a[1],a:a[2]});break;}return {...q,rare:true};}
+function overseasRareQuestion(id,index){if(OVERSEAS_PAPER_RARE[id])return overseasPaperRareQuestion(id,index);const a=OVERSEAS_PC_RARE[id][index],q=id==='mail'?{time:'--:--',answers:[-1,-1]}:overseasQuestion(id);switch(id){case 'sales':Object.assign(q,{item:a[0],note:a[1]});break;case 'mail':Object.assign(q,{dept:a[0],a:a[1],subject:a[2],from:a[3],body:a[4]});break;case 'compare':Object.assign(q,JSON.parse(JSON.stringify(a)),{bad:[],marked:[]});q.rows.forEach((r,i)=>r.forEach((v,j)=>{if(v!==q.copy[i][j])q.bad.push(i*2+j);}));break;case 'product':Object.assign(q,{name:a[0],note:a[1],a:a[2]});break;}return {...q,rare:true};}
 function nextOverseasQuestion(id){const p=overseasRarePlan[id];if(p&&!overseasRareSeen.has(id)&&state[id].done>=p.at){overseasRareSeen.add(id);return overseasRareQuestion(id,p.index);}return overseasQuestion(id);}
 let overseasMailBag=[];
 function shuffleOverseas(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=rand(0,i);[a[i],a[j]]=[a[j],a[i]];}return a;}
-function overseasQuestion(id){return overseasPCDecoration(id,overseasBaseQuestion(id));}
+function overseasQuestion(id){return decorateOverseasPaper(id,overseasPCDecoration(id,overseasBaseQuestion(id)));}
 function overseasBaseQuestion(id){
  switch(id){
  case 'sales':return {branch:rand(0,2),currency:rand(0,2),number:String(rand(1000,99999)),input:'',answers:[-1,-1]};
@@ -466,10 +493,10 @@ function overseasPC(id,q){const t=$('task');const button=(label,fn)=>{const b=do
  if(id==='product'){t.innerHTML=`<div class="sheet product-info"><div class="domestic-heading"><small>海外商品登録票</small><small>${q.docNo}</small></div><h2>${q.name}</h2><p>担当：${q.department}　管理区分：${USES[q.use]}</p><div class="overseas-meta"><div>納入元：${q.supplier}</div><div>備考：${q.note}</div></div></div><div id="overFields"></div><button id="overSubmit">登録</button>`;const update=()=>{$('overSubmit').disabled=q.answers.some(x=>x<0);};[CATEGORIES,DEPTS,USES].forEach((opts,j)=>choices($('overFields'),['商品分類','担当部署','管理区分'][j],opts,j,update));$('overSubmit').onclick=()=>{if(q.answers.every(x=>x>=0))finish(q.answers[0]===q.a&&q.answers[1]===q.b&&q.answers[2]===q.use);};update();}
 }
 function overseasPaper(id,q){const t=$('task');const zones=labels=>`<div class="zones overseas-zones">${labels.map((v,i)=>`<div class="folder tray-${i%3}" data-drop="${i}"><span class="folder-label">${v}</span></div>`).join('')}</div>`;const fields=a=>'<dl>'+a.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')+'</dl>';
- if(id==='stamp'){t.innerHTML=`<div class="stampdesk overseas-stamp"><div class="sheet draggable formpaper" id="paper"><small>${BRANCHES[q.branch]}支部 / 経理課</small><h2>経費精算申請書</h2>${fields([['申請者',q.name],['金額',`${q.price.toLocaleString()} ${CURRENCIES[q.branch]}`],['本人署名',q.signed?q.name:'＿＿＿'],['責任者承認',q.approved?'済':'なし'],['領収書',q.receipt?'添付あり':'なし']])}<div class="stamparea" data-drop="0">押印欄</div></div><div class="tools"><div class="inkpad"></div><div class="stamp draggable" id="stamp"><span>承認</span></div><div class="folder" data-drop="1">差し戻し</div></div></div>`;wireDrag($('stamp'),()=>{t.querySelector('.stamparea').innerHTML='<b class="imprint">承認<br>済</b>';finish(q.a===0,260);},['0']);wireDrag($('paper'),()=>finish(q.a===1,100),['1']);return;}
- if(id==='receipt'){t.innerHTML=`<div class="receipt sheet draggable" id="paper"><small>${BRANCHES[q.branch]}支部 / 経費記録</small><h2>領 収 書</h2><div class="receiptline"><span>${q.item}</span><b>${q.price.toLocaleString()} ${CURRENCIES[q.branch]}</b></div><strong>${q.price.toLocaleString()} ${CURRENCIES[q.branch]}</strong><div class="barcode"></div></div>${zones(RECEIPT_TYPES)}`;wireDrag($('paper'),v=>finish(Number(v)===q.a,100));return;}
- if(id==='invoice'){t.innerHTML=`<div class="invoicepair draggable" id="paper"><div class="sheet formpaper"><small>${BRANCHES[q.branch]}支部 / 原本</small><h2>請求書</h2>${fields([['商品番号',q.number],['数量',q.quantity],['取引日',q.date],['請求金額',`${q.amount} ${CURRENCIES[q.branch]}`]])}</div><div class="sheet formpaper"><small>日本本社 / 登録用</small><h2>取引記録</h2>${fields([['商品番号',q.otherNumber],['数量',q.otherQuantity],['取引日',q.otherDate],['請求金額',yen(q.otherAmount)]])}</div></div>${zones(['確認済み','要修正'])}`;wireDrag($('paper'),v=>finish(Number(v)===q.a,100));return;}
- if(id==='folder'){const instructions=['日付の古い順','日付の新しい順','管理番号の小さい順','取引処理順（注文受付→発注承認→商品発送→入金確認→取引完了）'];t.innerHTML=`<div class="sort-instruction">${instructions[q.kind]}</div><div class="overseas-sort" id="sortCards"></div><button id="sortSubmit">整理完了</button>`;q.order.forEach((id,i)=>{const c=q.cards[id],el=document.createElement('div');el.className='sheet draggable filepaper';el.dataset.drop=String(i);el.innerHTML=`<small>位置 ${i+1}</small><h3>${c.name}</h3><div>${c.value}</div>`;$('sortCards').append(el);wireDrag(el,v=>{const j=Number(v);[q.order[i],q.order[j]]=[q.order[j],q.order[i]];draw();});});$('sortSubmit').onclick=()=>finish(q.order.every((x,i)=>x===q.correct[i]));}
+ if(id==='stamp'){t.innerHTML=`<div class="stampdesk overseas-stamp"><div class="sheet draggable formpaper" id="paper"><small>${BRANCHES[q.branch]}支部 / 経理課</small><h2>${q.title}</h2>${fields([['申請者',q.name],['金額',`${q.price.toLocaleString()} ${CURRENCIES[q.branch]}`],['本人署名',q.signed?q.name:'＿＿＿'],['責任者承認',q.approved?'済':'なし'],['領収書',q.receipt?'添付あり':'なし']])}<div class="overseas-paper-detail"><div>理由：${q.reason}</div><div>備考：${q.note}</div></div><div class="stamparea" data-drop="0">押印欄</div></div><div class="tools"><div class="inkpad"></div><div class="stamp draggable" id="stamp"><span>承認</span></div><div class="folder" data-drop="1">差し戻し</div></div></div>`;wireDrag($('stamp'),()=>{t.querySelector('.stamparea').innerHTML='<b class="imprint">承認<br>済</b>';finish(q.a===0,260);},['0']);wireDrag($('paper'),()=>finish(q.a===1,100),['1']);return;}
+ if(id==='receipt'){t.innerHTML=`<div class="receipt sheet draggable" id="paper"><small>${BRANCHES[q.branch]}支部 / ${q.issuer}</small><h2>領 収 書</h2><div class="receiptline"><span>${q.item}</span><b>${q.price.toLocaleString()} ${CURRENCIES[q.branch]}</b></div><strong>${q.price.toLocaleString()} ${CURRENCIES[q.branch]}</strong><div class="barcode"></div></div>${zones(RECEIPT_TYPES)}`;wireDrag($('paper'),v=>finish(Number(v)===q.a,100));return;}
+ if(id==='invoice'){t.innerHTML=`<div class="invoicepair draggable overseas-invoice" id="paper"><div class="sheet formpaper"><small>${BRANCHES[q.branch]}支部 / 原本</small><h2>請求書</h2>${fields([['商品番号',q.number],['数量',q.quantity],['取引日',q.date],['請求金額',`${q.amount} ${CURRENCIES[q.branch]}`]])}<div class="overseas-paper-detail"><div>品目：${q.item}</div><div>備考：${q.note}</div></div></div><div class="sheet formpaper"><small>日本本社 / 登録用</small><h2>取引記録</h2>${fields([['商品番号',q.otherNumber],['数量',q.otherQuantity],['取引日',q.otherDate],['請求金額',yen(q.otherAmount)]])}<div class="overseas-paper-detail"><div>品目：${q.item}</div><div>備考：${q.note}</div></div></div></div>${zones(['確認済み','要修正'])}`;wireDrag($('paper'),v=>finish(Number(v)===q.a,100));return;}
+ if(id==='folder'){const instructions=['日付の古い順','日付の新しい順','管理番号の小さい順','取引処理順（注文受付→発注承認→商品発送→入金確認→取引完了）'];t.innerHTML=`<div class="sort-instruction">${instructions[q.kind]}</div><div class="overseas-sort" id="sortCards"></div><button id="sortSubmit">整理完了</button>`;q.order.forEach((id,i)=>{const c=q.cards[id],el=document.createElement('div');el.className='sheet draggable filepaper';el.dataset.drop=String(i);el.innerHTML=`<small>位置 ${i+1}</small><h3>${c.name}</h3><div>${c.value}</div><div class="overseas-sort-body">${c.body}</div>`;$('sortCards').append(el);wireDrag(el,v=>{const j=Number(v);[q.order[i],q.order[j]]=[q.order[j],q.order[i]];draw();});});$('sortSubmit').onclick=()=>finish(q.order.every((x,i)=>x===q.correct[i]));}
 }
 
 ;
@@ -502,4 +529,3 @@ document.addEventListener('pointerdown',e=>{suppressFlickClick=false;flickStart=
 document.addEventListener('pointerup',e=>{const s=flickStart;flickStart=null;if(!s||s.id!==e.pointerId||!mode)return;if(parent.jobFlick(e.clientX-s.x,e.clientY-s.y)){suppressFlickClick=true;e.preventDefault();}},true);
 document.addEventListener('pointercancel',()=>{flickStart=null;},true);
 document.addEventListener('click',e=>{if(suppressFlickClick){suppressFlickClick=false;e.preventDefault();e.stopImmediatePropagation();}},true);
-
