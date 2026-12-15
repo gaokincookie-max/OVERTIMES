@@ -71,7 +71,7 @@ main {
   max-height: 100%;
   overflow: hidden;
   container-type: inline-size;
-  touch-action: pan-y;
+  touch-action: none;
 }
 
 .bg {

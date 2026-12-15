@@ -83,17 +83,17 @@ const config = {
     foodEffect: 0.35,
     foodDuration: 120,
     initialSleep: 25,
-    sleepPerSecond: 0.16, darkSleepMultiplier: 1.2, mailNoticeMs: 8000, startMailMs:1000, introDarkMs:400, introClockMs:1000, introFadeMs:1200,
+    sleepPerSecond: 0.11, darkSleepMultiplier: 1.2, mailNoticeMs: 8000, startMailMs:1000, introDarkMs:400, introClockMs:1000, introFadeMs:1200,
     pauseResumeMs: 1000, nightMs: 1200000, coffeeMs:3000, foodMs:6000, coffeeCost:180, foodCost:250, checkoutMs:15000, additionalCheckoutMs:12000, additionalCancelDelayMs:1500, additionalOpenDelayMs:1500, additionalPC:[8,6,5,5], additionalPaper:[6,8,5,5],
     basePay:8000, speedPay:6000, qualityPay:3000, errorCostPerPercent:100,
     fatigueBands: [
         {min:0, interval:[0,0],duration:[0,0],shade:0, blur:0, mist:0, recovery:0, ghost:0},
-        {min:35,interval:[30000,50000],duration:[200,350],shade:.04,blur:.45,mist:.035,recovery:30000,ghost:0},
-        {min:55,interval:[18000,30000],duration:[350,600],shade:.12,blur:.85,mist:.06,recovery:20000,ghost:1},
-        {min:75,interval:[8000,18000],duration:[600,1000],shade:.25,blur:1.35,mist:.09,recovery:10000,ghost:2},
-        {min:90,interval:[3000,8000],duration:[1000,1600],shade:.40,blur:1.9,mist:.12,recovery:4000,ghost:3},
+        {min:35,interval:[30000,50000],duration:[200,350],shade:.04,blur:.45,mist:.035,recovery:40000,ghost:0},
+        {min:55,interval:[18000,30000],duration:[350,600],shade:.12,blur:.85,mist:.06,recovery:30000,ghost:1},
+        {min:75,interval:[8000,18000],duration:[600,1000],shade:.25,blur:1.35,mist:.09,recovery:15000,ghost:2},
+        {min:90,interval:[3000,8000],duration:[1000,1600],shade:.40,blur:1.9,mist:.12,recovery:6000,ghost:3},
     ],
-    fatigueRub:{strokePx:24, strokes:4, maxMs:2200, verticalPx:45, clarity:.9, focusInterval:[7000,13000],focusMs:1700},
+    fatigueRub:{strokePx:10, strokes:4, maxMs:1500, rangePx:60, clarity:.9, focusInterval:[7000,13000],focusMs:1700},
     // 看守：共通接近値の段階、再出現間隔・滞在時間（ms）
     audit:{correctRelief:1,errorCost:3,warning:15,threshold:30,penalty:5,finalWarning:75,timeStart:4/6},
     wardenMinGapMs:3000, // 通常出現終了後の最低再出現間隔
@@ -258,14 +258,16 @@ let focusAt=0,focusEnd=0,rubAt=-Infinity,rubClarity=0,rubGesture=null,hintUntil=
 const fatigueNow=()=>typeof shiftClock!== 'undefined'?shiftClock.now():performance.now();
 function fatigueBand(value){return config.fatigueBands.map(b=>value>=b.min).lastIndexOf(true);}
 function randomBetween(range){return range[0]+Math.random()*(range[1]-range[0]);}
+function fatigueVisualClarity(b,now){return b.recovery?rubClarity*Math.max(0,1-(now-rubAt)/b.recovery):0;}
 function fatigueVisual(b,now){
-    const clarity=b.recovery?rubClarity*Math.max(0,1-(now-rubAt)/b.recovery):0;
+    const clarity=fatigueVisualClarity(b,now);
     const focus=focusEnd>now?b.ghost:0;
     return {shade:b.shade*(1-clarity*.65),blur:(b.blur+focus*.18)*(1-clarity),mist:b.mist*(1-clarity)*((dark||powerOut)? .25:1),ghost:focus*(1-clarity)};
 }
 let lastFatigueVisual='';
 function setFatigueVisual(v){const key=Object.values(v).map(n=>n.toFixed(2)).join('/');if(key===lastFatigueVisual)return;lastFatigueVisual=key;const o=$('fatigueOverlay');for(const [k,n] of Object.entries(v))o.style.setProperty('--fatigue-'+k,k==='blur'||k==='ghost'?n.toFixed(2)+'px':String(Number(n.toFixed(3))));o.classList.toggle('focus-disturbed',v.ghost>=.4);o.classList.toggle('optical-fatigue',v.blur>=.02||v.mist>=.002);$('fatigueOffset').setAttribute('dx',v.ghost.toFixed(2));$('fatigueOffset').setAttribute('dy',(v.ghost*.35).toFixed(2));}
-function cancelFatigueGesture(){rubGesture=null;}
+function cancelFatigueGesture(){rubGesture=null;rubGeneration++;}
+let rubGeneration=0;
 function resetSleepEffects(full=true){
     sleepBlinkAt=sleepBlinkEnd=focusAt=focusEnd=0;sleepBand=-1;rubAt=-Infinity;rubClarity=0;cancelFatigueGesture();hintUntil=0;
     if(full)highestSleepBand=0;
@@ -273,30 +275,74 @@ function resetSleepEffects(full=true){
     $('fatigueHint').textContent='';$('fatigueRubArea').textContent='フリックで視点移動';$('fatigueRubArea').classList.remove('rub-ready');$('fatigueRubArea').tabIndex=-1;
 }
 function fatigueCanRub(){return gameActive()&&!defeated&&!$('app').inert&&!eating&&fatigueBand(sleep)>0;}
-function fatigueRub(now){if(!fatigueCanRub())return false;rubAt=now;rubClarity=config.fatigueRub.clarity;focusEnd=0;focusAt=now+randomBetween(config.fatigueRub.focusInterval);return true;}
-// Count complete alternating strokes, not pointer events or tiny movements.
-function fatigueStroke(s,x,y,now){const c=config.fatigueRub;if(now-s.start>c.maxMs||Math.abs(y-s.y)>c.verticalPx)return -1;
-    const dx=x-s.anchor;if(Math.abs(dx)<c.strokePx)return s.count;
-    const dir=Math.sign(dx);if(dir!==s.dir){s.dir=dir;s.count++;}s.anchor=x;return s.count;
+function fatigueRub(now,amount=config.fatigueRub.clarity){if(!fatigueCanRub())return false;const b=config.fatigueBands[fatigueBand(sleep)];rubClarity=Math.max(amount,fatigueVisualClarity(b,now));rubAt=now;focusEnd=0;focusAt=now+randomBetween(config.fatigueRub.focusInterval);return true;}
+// Local motion window: long transport resets the window, not the held pointer.
+function fatigueTrack(x,y,now){return {x,y,start:now,axis:null,extreme:0,dir:1,count:0};}
+function fatigueStroke(s,x,y,now){
+    const c=config.fatigueRub,dx=x-s.x,dy=y-s.y;
+    if(now-s.start>c.maxMs||Math.hypot(dx,dy)>c.rangePx){Object.assign(s,fatigueTrack(x,y,now));return 0;}
+    if(!s.axis){const d=Math.hypot(dx,dy);if(d>=c.strokePx){s.axis=[dx/d,dy/d];s.extreme=d;}return 0;}
+    const pos=dx*s.axis[0]+dy*s.axis[1];
+    if(Math.abs(dx*s.axis[1]-dy*s.axis[0])>c.rangePx*.5){Object.assign(s,fatigueTrack(x,y,now));return 0;}
+    if((pos-s.extreme)*s.dir>0)s.extreme=pos;
+    else if((pos-s.extreme)*s.dir<=-c.strokePx){s.dir=-s.dir;s.extreme=pos;s.count++;}
+    return s.count;
 }
 function updateSleepEffects(now){
     const o=$('fatigueOverlay'),i=fatigueBand(sleep),b=config.fatigueBands[i];
     if(i!==sleepBand){sleepBand=i;sleepBlinkAt=now+randomBetween(b.interval);focusAt=now+randomBetween(config.fatigueRub.focusInterval);focusEnd=0;
-        if(i>highestSleepBand){highestSleepBand=i;$('fatigueHint').textContent=['','少し目が疲れてきた。画面下を左右にこすると楽になりそうだ。','画面に焦点が合わない。','まぶたが重い。','このままでは眠ってしまう。'][i];hintUntil=now+3500;}}
+        if(i>highestSleepBand){highestSleepBand=i;$('fatigueHint').textContent=['','少し目が疲れてきた。画面を小さく往復してこすると楽になりそうだ。','画面に焦点が合わない。','まぶたが重い。','このままでは眠ってしまう。'][i];hintUntil=now+3500;}}
     if(hintUntil&&now>=hintUntil){$('fatigueHint').textContent='';hintUntil=0;}
     if(!fatigueCanRub())cancelFatigueGesture();
-    const area=$('fatigueRubArea'),label=i>0?'← 目をこする →':'フリックで視点移動';if(area.textContent!==label){area.classList.toggle('rub-ready',i>0);area.textContent=label;area.tabIndex=i>0?0:-1;}
+    const area=$('fatigueRubArea'),label=i>0?'画面をこする：視界回復':'フリックで視点移動';if(area.textContent!==label){area.classList.toggle('rub-ready',i>0);area.textContent=label;area.tabIndex=i>0?0:-1;}
     if(b.ghost&&now>=focusAt){focusEnd=now+config.fatigueRub.focusMs;focusAt=focusEnd+randomBetween(config.fatigueRub.focusInterval);}
     setFatigueVisual(fatigueVisual(b,now));
     if(sleepBlinkEnd&&now>=sleepBlinkEnd){o.classList.remove('blinking');sleepBlinkEnd=0;}
     if(i===0){o.classList.remove('blinking');sleepBlinkEnd=0;return;}
     if(!sleepBlinkEnd&&now>=sleepBlinkAt){const duration=randomBetween(b.duration);o.style.setProperty('--fatigue-duration',duration+'ms');o.classList.remove('blinking');void o.offsetWidth;o.classList.add('blinking');sleepBlinkEnd=now+duration;sleepBlinkAt=sleepBlinkEnd+randomBetween(b.interval);}
 }
-// Dedicated footer surface: never steals gestures from the desk or either iframe.
+// Observe pointer events in each same-origin realm without taking capture or
+// cancelling pointerup: the existing paper drag owns its entire lifetime.
 const fatigueSurface=$('fatigueRubArea');
-fatigueSurface.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0||!fatigueCanRub())return;rubGesture={id:e.pointerId,start:fatigueNow(),anchor:e.clientX,y:e.clientY,dir:0,count:0};fatigueSurface.setPointerCapture(e.pointerId);});
-fatigueSurface.addEventListener('pointermove',e=>{if(!rubGesture||rubGesture.id!==e.pointerId)return;if(!fatigueCanRub()){cancelFatigueGesture();return;}const n=fatigueStroke(rubGesture,e.clientX,e.clientY,fatigueNow());if(n<0)cancelFatigueGesture();else if(n>=config.fatigueRub.strokes){fatigueRub(fatigueNow());cancelFatigueGesture();}});
-for(const event of ['pointerup','pointercancel','lostpointercapture'])fatigueSurface.addEventListener(event,e=>{if(rubGesture?.id===e.pointerId)cancelFatigueGesture();});
+const fatigueDocuments=new WeakSet();
+function installFatigueObserver(doc){
+    if(!doc||fatigueDocuments.has(doc))return;fatigueDocuments.add(doc);
+    let held=null,suppressClick=false;
+    const target=doc.defaultView||doc;
+    target.addEventListener('pointerdown',e=>{
+        suppressClick=false;held=null;
+        if(!e.isPrimary||e.button!==0||!fatigueCanRub())return;
+        held={id:e.pointerId,generation:rubGeneration,track:fatigueTrack(e.clientX,e.clientY,fatigueNow()),recognized:false};
+    },true);
+    target.addEventListener('pointermove',e=>{
+        if(!held||held.id!==e.pointerId)return;
+        if(held.generation!==rubGeneration||!fatigueCanRub()){held=null;return;}
+        const now=fatigueNow(),track=held.track,previous=track.count;
+        const n=fatigueStroke(track,e.clientX,e.clientY,now);
+        if(n>=2&&n!==previous){
+            held.recognized=true;
+            fatigueRub(now,config.fatigueRub.clarity*Math.min(1,n/config.fatigueRub.strokes));
+            if(n>=config.fatigueRub.strokes)held.track=fatigueTrack(e.clientX,e.clientY,now);
+        }
+    },true);
+    target.addEventListener('pointerup',e=>{
+        if(!held||held.id!==e.pointerId)return;
+        if(held.recognized){e.fatigueRubbed=true;suppressClick=true;}
+        held=null;
+    },true);
+    const cancel=e=>{if(held?.id===e.pointerId)held=null;};
+    target.addEventListener('pointercancel',cancel,true);
+    target.addEventListener('lostpointercapture',cancel,true);
+    target.addEventListener('click',e=>{if(suppressClick&&e.detail!==0){suppressClick=false;e.preventDefault();e.stopImmediatePropagation();}},true);
+    doc.defaultView?.addEventListener('blur',()=>{held=null;suppressClick=false;});
+}
+if(typeof document!=='undefined'){
+    installFatigueObserver(document);
+    for(const id of ['jobFrame','cameraFrame']){
+        const frame=$(id);const connect=()=>{try{installFatigueObserver(frame.contentDocument);}catch(_){}};
+        frame.addEventListener('load',connect);connect();
+    }
+}
 // Keyboard alternative for users who cannot perform a repeated pointer gesture.
 fatigueSurface.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){if(e.repeat||!fatigueCanRub())return;e.preventDefault();const now=fatigueNow();if(!rubGesture||rubGesture.id!=='keyboard'||now-rubGesture.start>config.fatigueRub.maxMs)rubGesture={id:'keyboard',start:now,dir:0,count:0};const d=e.key==='ArrowLeft'?-1:1;if(d!==rubGesture.dir){rubGesture.dir=d;rubGesture.count++;}if(rubGesture.count>=config.fatigueRub.strokes){fatigueRub(now);cancelFatigueGesture();}}});
 $('sleepGaugeSetting').onchange=()=>stats();
@@ -416,14 +462,14 @@ $('stage').addEventListener('pointerdown', e=>{
 });
 $('stage').addEventListener('pointerup',e=>{
     if(!gesture)return;
-    const [x,y]=gesture;gesture=null;if(flickView(e.clientX-x,e.clientY-y))suppressStageClick=true;
+    const [x,y]=gesture;gesture=null;if(!e.fatigueRubbed&&flickView(e.clientX-x,e.clientY-y))suppressStageClick=true;
 });
 $('stage').addEventListener('pointercancel',()=>{gesture=null;});
 // PC業務ツールバーでも同じフリック判定を使う。
 let toolbarFlick=null, toolbarSuppress=false;
 const toolbar=$('jobPane').querySelector('.job-toolbar');
 toolbar.addEventListener('pointerdown',e=>{toolbarSuppress=false;toolbarFlick=jobMode&&e.isPrimary&&e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;},true);
-toolbar.addEventListener('pointerup',e=>{const s=toolbarFlick;toolbarFlick=null;if(s&&s.id===e.pointerId&&window.jobFlick(e.clientX-s.x,e.clientY-s.y)){toolbarSuppress=true;e.preventDefault();}},true);
+toolbar.addEventListener('pointerup',e=>{const s=toolbarFlick;toolbarFlick=null;if(!e.fatigueRubbed&&s&&s.id===e.pointerId&&window.jobFlick(e.clientX-s.x,e.clientY-s.y)){toolbarSuppress=true;e.preventDefault();}},true);
 toolbar.addEventListener('pointercancel',()=>{toolbarFlick=null;},true);
 toolbar.addEventListener('click',e=>{if(toolbarSuppress){toolbarSuppress=false;e.preventDefault();e.stopImmediatePropagation();}},true);
 
@@ -830,7 +876,8 @@ $('cameraFrame').addEventListener('load', () => {
             }
         });
         screen.addEventListener('pointerup', e => {
-            if (start && start.id === e.pointerId)
+            if (e.fatigueRubbed) start=null;
+            else if (start && start.id === e.pointerId)
                 finish(e.clientX, e.clientY);
         });
         screen.addEventListener('pointercancel', () => {
@@ -904,7 +951,7 @@ function startNight(){
 $('startNight').onclick=startNight;$('rejoin').onclick=startNight;$('returnTitle').onclick=()=>{resetDeathPresentation();$('resultScreen').hidden=true;$('titleScreen').hidden=false;nightState='title';window.menuEnter?.();};
 $('checkout').onclick=()=>{if(!gameActive()||remaining()||dirtyPC()||saveTimer||powerOut||!monitorOn||checkoutTimer||window.popupIsBlocked?.())return;jobApi()?.setSaving(true);window.beginCheckout?.();checkoutTimer=setTimeout(()=>{if(window.checkAdditional?.())return;checkoutTimer=null;if(gameActive()&&!remaining()&&!dirtyPC()&&!powerOut&&monitorOn&&view==='pc'&&pcZoomed){const effective=elapsed+Math.max(0,(typeof shiftClock!=='undefined'?shiftClock.now():performance.now())-lastTick);const reason=window.wardenDeathReason?.(effective)||(effective>=config.nightMs?'timeout':null);if(reason){elapsed=Math.min(config.nightMs,effective);endNight(reason);return;}freezeNight();if(window.clearPresentation)window.clearPresentation();else showResult('clear');}else cancelCheckout();},config.checkoutMs);updateCheckout();};
 setInterval(()=>{if(!gameActive())return;const now=(typeof shiftClock!=='undefined'?shiftClock.now():performance.now()),dt=Math.max(0,now-lastTick);lastTick=now;elapsed=Math.min(config.nightMs,elapsed+dt);sleep=Math.min(100,sleep+sleepGain(dt,dark||powerOut,(typeof shiftClock!=='undefined'?shiftClock.dateNow():Date.now())<foodUntil));const reason=window.wardenDeathReason?.()||(elapsed>=config.nightMs?'timeout':null);if(reason){endNight(reason);return;}if(sleep>=100){endNight('sleep');return;}window.wardenTick?.();window.inboxTick?.();window.checkoutTick?.();window.saveTick?.();window.popupUpdate?.(dt);updateEating(now);updateSleepEffects(now);stats();},100);
-$('cameraBlack').addEventListener('pointerdown',e=>gesture=[e.clientX,e.clientY]);$('cameraBlack').addEventListener('pointerup',e=>{if(gesture&&gesture[1]-e.clientY>35)change('pc');gesture=null;});
+$('cameraBlack').addEventListener('pointerdown',e=>gesture=[e.clientX,e.clientY]);$('cameraBlack').addEventListener('pointerup',e=>{if(!e.fatigueRubbed&&gesture&&gesture[1]-e.clientY>35)change('pc');gesture=null;});
 
 // Quality violations survive PC rollback. Only a new shift resets the record.
 let violationValue=0,wardenPenalty=0,auditNotices=new Set();
@@ -1032,7 +1079,7 @@ function popupTick(dt){if(powerOut){if(popupActive)popupClear();return;}if(popup
 // Gesture starting on a notification can still move the view; cancel synthetic button click.
 let popupGesture=null,popupSuppress=false;
 $('popupLayer').addEventListener('pointerdown',e=>{popupSuppress=false;popupGesture={x:e.clientX,y:e.clientY,id:e.pointerId};},true);
-$('popupLayer').addEventListener('pointerup',e=>{const g=popupGesture;popupGesture=null;if(g&&g.id===e.pointerId&&window.jobFlick(e.clientX-g.x,e.clientY-g.y)){popupSuppress=true;e.preventDefault();}},true);
+$('popupLayer').addEventListener('pointerup',e=>{const g=popupGesture;popupGesture=null;if(!e.fatigueRubbed&&g&&g.id===e.pointerId&&window.jobFlick(e.clientX-g.x,e.clientY-g.y)){popupSuppress=true;e.preventDefault();}},true);
 $('popupLayer').addEventListener('pointercancel',()=>{popupGesture=null;});
 $('popupLayer').addEventListener('click',e=>{if(popupSuppress){popupSuppress=false;e.stopImmediatePropagation();e.preventDefault();}},true);
 
@@ -1123,7 +1170,7 @@ window.beginCheckout=()=>{window.clearSaveFeedback?.();closeInbox();checkoutStar
 window.hideCheckout=()=>{$('checkoutPane').hidden=true;checkoutCancelledView=false;};$('checkoutCancel').onclick=cancelCheckout;
 window.checkoutTick=()=>{if($('checkoutPane').hidden||!checkoutTimer)return;const t=checkoutNow()-checkoutStarted;if(t>=config.additionalCheckoutMs&&window.checkAdditional())return;const v=t<10000?Math.min(98,Math.floor(t/100)):99;$('checkoutProgress').value=v;$('checkoutPercent').textContent=v+'%';$('checkoutText').textContent=t<3000?'業務データを確認しています。':t<6000?'勤務記録を送信しています。':t<10000?'退勤許可を取得しています。':'サーバーからの応答を待っています。';};
 window.clearPresentation=()=>{const o=$('deathOverlay');o.hidden=false;o.className='black';const msg=document.createElement('div');msg.className='clearMessage';msg.textContent='退勤処理完了\n本日の勤務、お疲れ様でした。';o.append(msg);deathAfter(2000,()=>{msg.textContent='シャットダウンしています…';});deathAfter(4000,()=>msg.remove());deathAfter(7000,()=>showResult('clear'));};
-for(const id of ['inboxPane','checkoutPane','savePane']){let start=null,suppress=false;$(id).addEventListener('pointerdown',e=>{suppress=false;start=[e.clientX,e.clientY];},true);$(id).addEventListener('pointerup',e=>{if(start&&window.jobFlick(e.clientX-start[0],e.clientY-start[1])){suppress=true;e.preventDefault();}start=null;},true);$(id).addEventListener('click',e=>{if(suppress){e.stopImmediatePropagation();e.preventDefault();suppress=false;}},true);}
+for(const id of ['inboxPane','checkoutPane','savePane']){let start=null,suppress=false;$(id).addEventListener('pointerdown',e=>{suppress=false;start=[e.clientX,e.clientY];},true);$(id).addEventListener('pointerup',e=>{if(!e.fatigueRubbed&&start&&window.jobFlick(e.clientX-start[0],e.clientY-start[1])){suppress=true;e.preventDefault();}start=null;},true);$(id).addEventListener('click',e=>{if(suppress){e.stopImmediatePropagation();e.preventDefault();suppress=false;}},true);}
 
 let mailAudio=null;document.addEventListener('pointerdown',()=>{try{mailAudio??=new (window.AudioContext||window.webkitAudioContext)();mailAudio.resume().catch(()=>{});}catch(_){}},{once:true});
 function playMailSound(){const volume=window.getMasterVolume?.()??1;if(!mailAudio||!$('jobSound').checked||volume<=0)return;try{const t=mailAudio.currentTime;for(let i=0;i<2;i++){const o=mailAudio.createOscillator(),g=mailAudio.createGain(),a=t+i*.11;o.type='sine';o.frequency.value=i?880:660;g.gain.setValueAtTime(.0001,a);g.gain.linearRampToValueAtTime(Math.max(.0001,.025*volume),a+.012);g.gain.exponentialRampToValueAtTime(.0001,a+.13);o.connect(g).connect(mailAudio.destination);o.start(a);o.stop(a+.14);}}catch(_){}}

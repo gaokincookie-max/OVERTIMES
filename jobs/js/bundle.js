@@ -526,6 +526,6 @@ window.addEventListener('blur',()=>cancelDrag());
 // PCタップとフリックを区別。書類ドラッグには一切介入しない。
 let flickStart=null, suppressFlickClick=false;
 document.addEventListener('pointerdown',e=>{suppressFlickClick=false;flickStart=(mode==='PC'&&!e.target.closest('.mail-body')||(mode==='書類'&&!e.target.closest('[data-draggable],button,input,select,textarea')))&&e.isPrimary&&e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;},true);
-document.addEventListener('pointerup',e=>{const s=flickStart;flickStart=null;if(!s||s.id!==e.pointerId||!mode)return;if(parent.jobFlick(e.clientX-s.x,e.clientY-s.y)){suppressFlickClick=true;e.preventDefault();}},true);
+document.addEventListener('pointerup',e=>{const s=flickStart;flickStart=null;if(e.fatigueRubbed||!s||s.id!==e.pointerId||!mode)return;if(parent.jobFlick(e.clientX-s.x,e.clientY-s.y)){suppressFlickClick=true;e.preventDefault();}},true);
 document.addEventListener('pointercancel',()=>{flickStart=null;},true);
 document.addEventListener('click',e=>{if(suppressFlickClick){suppressFlickClick=false;e.preventDefault();e.stopImmediatePropagation();}},true);
